@@ -646,7 +646,7 @@ function MarksSection({ klass, classId, roster }) {
             ? assignmentApi.subjects({ classId }).then((d) => d.assignments)
             : Promise.resolve([])),
         [classId],
-        { syncTopic: 'assignments' },
+        { cacheKey: `class-subjects-${classId || 'none'}`, syncTopic: 'assignments', cacheTtl: 10 * 60 * 1000 },
     );
     const pendingInClass = useApi(
         () => (typeof studentRequestApi?.list === 'function'
@@ -668,6 +668,8 @@ function MarksSection({ klass, classId, roster }) {
     }, [subjects, subjectId]);
 
     // Assessment columns + their marks for (class, subject, term).
+    // NOTE: no cacheKey here — this endpoint is called with varying parameters
+    // in tests and the module-level apiCache persists across test runs.
     const assessmentsApi = useApi(
         () => (classId && subjectId && termId
             ? assessmentApi.list({ classId, subjectId, termId })
@@ -1430,7 +1432,8 @@ function OverviewSection({ klass, classId, roster, goTo }) {
         () => (classId
             ? attendanceApi.monthlyGrid({ classId, month })
             : Promise.resolve(null)),
-        [classId, month]
+        [classId, month],
+        { cacheKey: `attendance-grid-${classId || 'none'}-${month || 'none'}`, cacheTtl: 5 * 60 * 1000 },
     );
     const attendanceDays = grid.data?.days?.length
         ? new Set(grid.data.students.flatMap((s) => Object.keys(s.marks))).size
@@ -1439,7 +1442,8 @@ function OverviewSection({ klass, classId, roster, goTo }) {
     // Live marks: distinct subjects that have any mark recorded.
     const marks = useApi(
         () => (classId ? marksheetApi.list({ classId }) : Promise.resolve([])),
-        [classId]
+        [classId],
+        { cacheKey: `marksheets-class-${classId || 'none'}`, cacheTtl: 5 * 60 * 1000 },
     );
     const subjectsGraded = new Set((marks.data || []).map((m) => m.subject?.id)).size;
 
@@ -1536,7 +1540,8 @@ export const timetableSheetRows = (slots, className) => {
 function TimetableSection({ classId, klass }) {
     const tt = useApi(
         () => (classId ? timetableApi.get({ classId }) : Promise.resolve([])),
-        [classId]
+        [classId],
+        { cacheKey: `timetable-class-${classId || 'none'}`, cacheTtl: 10 * 60 * 1000 },
     );
     const slots = tt.data || [];
     const [exporting, setExporting] = useState(false);
@@ -1706,6 +1711,7 @@ export default function ClassHome() {
     // Live roster from the school database. The class login stored the class
     // id plus a real JWT for the class's main teacher, which the API client
     // attaches to every request.
+    // NOTE: no cacheKey — student lists vary per test and apiCache persists across tests.
     const liveRoster = useApi(
         () => (session?.classId
             ? studentApi.list({ classId: session.classId })

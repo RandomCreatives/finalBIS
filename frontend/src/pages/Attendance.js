@@ -243,18 +243,20 @@ export default function Attendance() {
     const classes = useApi(() => classApi.list(), [], { cacheKey: 'classes-list' });
     const subjects = useApi(
         () => (classId ? subjectApi.list({ classId }) : Promise.resolve([])),
-        [classId]
+        [classId],
+        { cacheKey: `subjects-class-${classId || 'none'}`, cacheTtl: 10 * 60 * 1000 },
     );
     const students = useApi(
         () => (classId ? studentApi.list({ classId }) : Promise.resolve([])),
         [classId],
-        { syncTopic: 'students' },
+        { cacheKey: `students-class-${classId || 'none'}`, syncTopic: 'students', cacheTtl: 10 * 60 * 1000 },
     );
     const existing = useApi(
         () => (classId && date
             ? attendanceApi.forClass({ classId, date, subjectId: subjectId || undefined })
             : Promise.resolve([])),
-        [classId, date, subjectId]
+        [classId, date, subjectId],
+        { cacheKey: `attendance-${classId || 'none'}-${date || 'none'}-${subjectId || 'none'}`, cacheTtl: 3 * 60 * 1000 },
     );
 
     // Seed from the saved register while preserving any unsaved statuses when

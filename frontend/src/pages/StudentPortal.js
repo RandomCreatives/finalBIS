@@ -56,7 +56,7 @@ export default function StudentPortal() {
     const students = useApi(
         () => (classId ? studentApi.list({ classId }) : Promise.resolve([])),
         [classId],
-        { syncTopic: 'students' },
+        { cacheKey: `students-class-${classId || 'none'}`, syncTopic: 'students', cacheTtl: 10 * 60 * 1000 },
     );
     const roster = useMemo(
         () => [...(students.data || [])].sort((a, b) => (a.rollNum ?? 999) - (b.rollNum ?? 999) || (a.name || '').localeCompare(b.name || '')),
@@ -89,11 +89,13 @@ export default function StudentPortal() {
             return marksheetApi.forStudent(studentId, { termId: currentTerm.data.term.id });
         },
         [studentId, currentTerm.data?.term?.id],
+        { cacheKey: `marksheets-student-${studentId || 'none'}-${currentTerm.data?.term?.id || 'none'}`, cacheTtl: 5 * 60 * 1000 },
     );
 
     const attendance = useApi(
         () => (studentId ? attendanceApi.forStudent(studentId, {}) : Promise.resolve({ attendance: [], stats: {} })),
         [studentId],
+        { cacheKey: `attendance-student-${studentId || 'none'}`, cacheTtl: 5 * 60 * 1000 },
     );
 
     const paymentRows = useApi(

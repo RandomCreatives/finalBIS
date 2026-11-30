@@ -25,7 +25,7 @@ export default function Subjects() {
     const [formError, setFormError] = useState('');
     const [toast, setToast] = useState('');
 
-    const subjects = useApi(() => subjectApi.list(), []);
+    const subjects = useApi(() => subjectApi.list(), [], { cacheKey: 'subjects-list' });
 
     const handleSave = async () => {
         setSaving(true);

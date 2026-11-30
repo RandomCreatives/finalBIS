@@ -341,14 +341,14 @@ function TermReportCards() {
     const students = useApi(
         () => (classId ? studentApi.list({ classId }) : Promise.resolve([])),
         [classId],
-        { syncTopic: 'students' },
+        { cacheKey: `students-class-${classId || 'none'}`, syncTopic: 'students', cacheTtl: 10 * 60 * 1000 },
     );
     const marksheets = useApi(
         () => (classId && resolvedTermId
             ? marksheetApi.list({ classId, termId: resolvedTermId })
             : Promise.resolve([])),
         [classId, resolvedTermId],
-        { syncTopic: 'assessments' },
+        { cacheKey: `marksheets-${classId || 'none'}-${resolvedTermId || 'none'}`, syncTopic: 'assessments', cacheTtl: 5 * 60 * 1000 },
     );
 
     const classRecord = (classes.data || []).find((c) => c.id === classId);

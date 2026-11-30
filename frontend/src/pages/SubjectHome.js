@@ -155,12 +155,12 @@ function ClassCard({ group }) {
     const roster = useApi(
         () => (open ? studentApi.list({ classId: group.classId }) : Promise.resolve(null)),
         [open, group.classId],
-        { syncTopic: 'students' },
+        { cacheKey: `students-class-${group.classId || 'none'}`, syncTopic: 'students', cacheTtl: 10 * 60 * 1000 },
     );
     const pendingReqs = useApi(
         () => (open ? listPendingRequestsForClass(group.classId) : Promise.resolve([])),
         [open, group.classId],
-        { syncTopic: 'students' },
+        { cacheKey: `pending-requests-${group.classId || 'none'}`, syncTopic: 'students', cacheTtl: 5 * 60 * 1000 },
     );
     const students = useMemo(() => sortClassRoster(roster.data), [roster.data]);
     const pendings = Array.isArray(pendingReqs.data) ? pendingReqs.data : [];
@@ -260,12 +260,12 @@ function MarksSection({ pairs }) {
     const rosterApi = useApi(
         () => (classId ? studentApi.list({ classId }) : Promise.resolve([])),
         [classId],
-        { syncTopic: 'students' },
+        { cacheKey: `students-class-${classId || 'none'}`, syncTopic: 'students', cacheTtl: 10 * 60 * 1000 },
     );
     const pendingReqsApi = useApi(
         () => listPendingRequestsForClass(classId),
         [classId],
-        { syncTopic: 'students' },
+        { cacheKey: `pending-requests-${classId || 'none'}`, syncTopic: 'students', cacheTtl: 5 * 60 * 1000 },
     );
     const roster = useMemo(() => sortClassRoster(rosterApi.data), [rosterApi.data]);
     const pendingStudents = Array.isArray(pendingReqsApi.data) ? pendingReqsApi.data : [];
@@ -275,7 +275,7 @@ function MarksSection({ pairs }) {
             ? assessmentApi.list({ classId, subjectId, termId })
             : Promise.resolve([])),
         [classId, subjectId, termId],
-        { syncTopic: 'assessments' },
+        { cacheKey: `assessments-${classId || 'none'}-${subjectId || 'none'}-${termId || 'none'}`, syncTopic: 'assessments', cacheTtl: 5 * 60 * 1000 },
     );
     const assessments = assessmentsApi.data || [];
 

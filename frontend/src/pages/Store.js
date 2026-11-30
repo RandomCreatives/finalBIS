@@ -64,7 +64,7 @@ export default function Store() {
     const [toast, setToast] = useState('');
 
     // Single list, filtered by chips instead of status tabs.
-    const requests = useApi(() => storeApi.list({}), []);
+    const requests = useApi(() => storeApi.list({}), [], { cacheKey: 'store-requests', cacheTtl: 5 * 60 * 1000 });
     const classes = useApi(() => classApi.list(), [], { cacheKey: 'classes-list' });
 
     const allRequests = requests.data || [];

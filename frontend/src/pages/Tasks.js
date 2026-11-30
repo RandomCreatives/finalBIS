@@ -40,9 +40,9 @@ export default function Tasks() {
     const params = filter === 'mine' ? { mine: 'true' } : filter === 'done' ? { status: 'done' } : {};
     const tasks = useApi(() => taskApi.list(params), [filter]);
 
-    const staff = useApi(() => (canAssign && isAdmin ? userApi.list() : Promise.resolve([])), [canAssign, isAdmin]);
-    const classes = useApi(() => classApi.list(), []);
-    const students = useApi(() => studentApi.list(), [], { syncTopic: 'students' });
+    const staff = useApi(() => (canAssign && isAdmin ? userApi.list() : Promise.resolve([])), [canAssign, isAdmin], { cacheKey: 'users-list' });
+    const classes = useApi(() => classApi.list(), [], { cacheKey: 'classes-list' });
+    const students = useApi(() => studentApi.list(), [], { cacheKey: 'students-list', syncTopic: 'students', cacheTtl: 10 * 60 * 1000 });
 
     const setField = (f) => (e) => setDialog((d) => ({ ...d, [f]: e.target.value }));
 

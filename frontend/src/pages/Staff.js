@@ -53,7 +53,7 @@ export default function Staff({ embedded = false } = {}) {
         };
     }, []);
 
-    const staff = useApi(() => userApi.list(), []);
+    const staff = useApi(() => userApi.list(), [], { cacheKey: 'users-list' });
 
     const setField = (field) => (e) => setDialog((d) => ({ ...d, [field]: e.target.value }));
 

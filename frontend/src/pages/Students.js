@@ -54,7 +54,7 @@ export default function Students() {
     const students = useApi(
         () => studentApi.list({ classId: classFilter || undefined, search: search || undefined }),
         [classFilter, search],
-        { syncTopic: 'students' },
+        { cacheKey: 'students-list', syncTopic: 'students', cacheTtl: 10 * 60 * 1000 },
     );
 
     // Payment is an office responsibility. Admins always see this panel;
