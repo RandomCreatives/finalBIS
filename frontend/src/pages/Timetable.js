@@ -47,22 +47,25 @@ export default function Timetable() {
     const [formError, setFormError] = useState('');
     const [toast, setToast] = useState('');
 
-    const classes = useApi(() => classApi.list(), []);
+    const classes = useApi(() => classApi.list(), [], { cacheKey: 'classes-list' });
 
     // Previously separate tabs; now stacked sections. Fetch everything that is
     // available so each panel can render independently.
-    const myWeek = useApi(() => timetableApi.myWeek(), []);
+    const myWeek = useApi(() => timetableApi.myWeek(), [], { cacheKey: 'timetable-my-week', cacheTtl: 10 * 60 * 1000 });
     const classGrid = useApi(
         () => (classId ? timetableApi.get({ classId }) : Promise.resolve([])),
-        [classId]
+        [classId],
+        { cacheKey: `timetable-class-${classId || 'none'}`, cacheTtl: 10 * 60 * 1000 },
     );
     const roster = useApi(
         () => (classId ? timetableApi.roster(classId) : Promise.resolve(null)),
-        [classId]
+        [classId],
+        { cacheKey: `roster-${classId || 'none'}`, cacheTtl: 10 * 60 * 1000 },
     );
     const assignments = useApi(
         () => (isAdmin && classId ? assignmentApi.subjects({ classId }) : Promise.resolve(null)),
-        [isAdmin, classId]
+        [isAdmin, classId],
+        { cacheKey: `assignments-class-${classId || 'none'}`, cacheTtl: 10 * 60 * 1000 },
     );
 
     const handleAdd = async () => {

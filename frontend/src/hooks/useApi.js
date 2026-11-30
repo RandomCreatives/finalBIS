@@ -46,7 +46,7 @@ export default function useApi(fetcher, deps = [], options = {}) {
         ? options.syncTopic.join('|')
         : (options?.syncTopic || '');
     const cacheKey = options.cacheKey || null;
-    const cacheTtl = options.cacheTtl ?? 5 * 60 * 1000;
+    const cacheTtl = options.cacheTtl ?? 10 * 60 * 1000;
 
     const cached = cacheKey ? apiCache.get(cacheKey) : null;
     const isCacheFresh = cached && cached.expiry > Date.now();
