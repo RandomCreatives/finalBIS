@@ -3,6 +3,7 @@ const cors = require('cors');
 const helmet = require('helmet');
 
 const env = require('./config/env');
+const apiCache = require('./middleware/apiCache');
 const routes = require('./routes');
 const { apiLimiter, isAllowedOrigin } = require('./middleware/security');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
@@ -81,6 +82,24 @@ app.use('/api', (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     res.setHeader('Pragma', 'no-cache');
     res.setHeader('Expires', '0');
+    next();
+});
+
+const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+// Backend response cache: repeated GET /api/* calls are served from memory
+// instead of re-querying Supabase, cutting uncached egress across all users.
+// Write requests (POST/PUT/DELETE) purge matching entries so data stays fresh.
+app.use('/api', apiCache.middleware);
+app.use('/api', (req, res, next) => {
+    const originalSend = res.send;
+    res.send = function (body) {
+        const result = originalSend.call(this, body);
+        if (WRITE_METHODS.has(req.method) && res.statusCode >= 200 && res.statusCode < 300) {
+            apiCache.purge(req.originalUrl);
+        }
+        return result;
+    };
     next();
 });
 
