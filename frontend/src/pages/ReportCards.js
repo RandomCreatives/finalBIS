@@ -11,7 +11,7 @@ import PrintIcon from '@mui/icons-material/Print';
 import RestartAltIcon from '@mui/icons-material/RestartAlt';
 import SaveIcon from '@mui/icons-material/Save';
 import {
-    academicYearApi, assignmentApi, classApi, marksheetApi, reportCardApi, studentApi, subjectApi, termApi,
+    academicYearApi, assignmentApi, attendanceApi, classApi, marksheetApi, reportCardApi, studentApi, subjectApi, termApi,
 } from '../api/endpoints';
 import useApi from '../hooks/useApi';
 import PageHeader from '../components/PageHeader';
@@ -262,7 +262,7 @@ function PreviewSubject({ name, entries = [], section = null, teacherName, row }
     );
 }
 
-function PreviewWorkHabits({ entries = [], section = null, teacherName }) {
+function PreviewWorkHabits({ entries = [], section = null, teacherName, attendance = null }) {
     if (!entries?.length && !section?.criteriaSnapshot?.length) return null;
     const criteria = section?.criteriaSnapshot?.length ? section.criteriaSnapshot : entries;
     const ratings = section?.ratings || {};
@@ -288,12 +288,18 @@ function PreviewWorkHabits({ entries = [], section = null, teacherName }) {
                             </TableCell>
                         ))}
                     </TableRow>
-                    {['Days absent', 'Days late'].map((label) => (
+                    {[
+                        ['Days absent', attendance?.absent],
+                        ['Days late', attendance?.late],
+                    ].map(([label, value]) => (
                         <TableRow key={label}>
-                            <TableCell />
-                            <TableCell colSpan={2} />
-                            <TableCell align="right" sx={{ fontWeight: 700, fontSize: '9pt' }}>{label}</TableCell>
-                            <TableCell />
+                            <TableCell colSpan={3} sx={{ py: 0.15 }} />
+                            <TableCell
+                                colSpan={2} align="right"
+                                sx={{ fontWeight: 700, fontSize: '10pt', py: 0.15 }}
+                            >
+                                {label}: {value ?? '—'}
+                            </TableCell>
                         </TableRow>
                     ))}
                     {criteria.map((item) => (
@@ -648,7 +654,7 @@ function BISReportPage({
 function BISReportPages({
     card, className, termName, term, yearName, homeroomTeacher,
     yearLevel, teacherBySubject = {}, taughtSubjects = [],
-    sectionsByKey = new Map(), pdfMode = false,
+    sectionsByKey = new Map(), attendanceByStudent = null, pdfMode = false,
 }) {
     const rowBySubject = Object.fromEntries(
         card.rows.map((row) => [canonicalReportCardSubject(row.subject.name), row]),
@@ -696,6 +702,9 @@ function BISReportPages({
                             entries={workHabitEntries}
                             section={sectionsByKey.get('work_habits') || null}
                             teacherName={homeroomTeacher}
+                            attendance={attendanceByStudent
+                                ? (attendanceByStudent.get(String(card.student.id)) || { absent: 0, late: 0 })
+                                : null}
                         />
                     )}
                     {page.subjects.map((name) => (
@@ -717,7 +726,7 @@ function BISReportPages({
 function BISReportPreview({
     card, cards = [], className, termName, term, yearName, homeroomTeacher,
     yearLevel, teacherBySubject = {}, taughtSubjects = [],
-    sectionsByKey = new Map(), allSections = new Map(),
+    sectionsByKey = new Map(), allSections = new Map(), attendanceByStudent = null,
     mode = 'preview', assessSubjectKey = 'english', onAssessSubjectChange = null,
     canEditCriteria = false, canEditSubject = null,
     getSectionDraft = null, onSectionDraft = null, onSaveSection = null, onResetSection = null,
@@ -815,6 +824,7 @@ function BISReportPreview({
                 teacherBySubject={teacherBySubject}
                 taughtSubjects={taughtSubjects}
                 sectionsByKey={sectionsByKey}
+                attendanceByStudent={attendanceByStudent}
             />
         </Box>
     );
@@ -905,6 +915,24 @@ function TermReportCards({ initialClass = null } = {}) {
         [classId, resolvedTermId],
         { cacheKey: `report-card-sections-${classId || 'none'}-${resolvedTermId || 'none'}` },
     );
+
+    // Days absent / late per student over the term, from the homeroom
+    // registers — fills the Work Habits table rows. A load failure
+    // degrades to "—" instead of blocking the report cards.
+    const attendanceTerm = (terms.data || []).find((t) => t.id === resolvedTermId) || null;
+    const attendanceCounts = useApi(
+        () => (classId && attendanceTerm?.startsOn && attendanceTerm?.endsOn
+            ? attendanceApi.reportCardCounts({
+                classId, from: attendanceTerm.startsOn, to: attendanceTerm.endsOn,
+            }).then((d) => d.counts || []).catch(() => null)
+            : Promise.resolve([])),
+        [classId, resolvedTermId, attendanceTerm?.startsOn, attendanceTerm?.endsOn],
+        {
+            cacheKey: `attendance-report-card-${classId || 'none'}-${attendanceTerm?.startsOn || 'none'}-${attendanceTerm?.endsOn || 'none'}`,
+            cacheTtl: 5 * 60 * 1000,
+        },
+    );
+
     useEffect(() => {
         const map = new Map();
         (sectionsState.data?.sections || []).forEach((s) => {
@@ -1041,6 +1069,14 @@ function TermReportCards({ initialClass = null } = {}) {
             .filter((a) => a.subject?.name && a.teacher?.name)
             .map((a) => [canonicalReportCardSubject(a.subject.name), a.teacher.name]),
     ), [assignments.data]);
+    // null until the counts load (or if they fail) so the Work Habits rows
+    // show "—"; a loaded student with no absences/lates shows 0.
+    const attendanceByStudent = useMemo(() => {
+        if (attendanceCounts.data === null || attendanceCounts.data === undefined) return null;
+        return new Map((attendanceCounts.data || []).map((c) => [
+            String(c.studentId), { absent: c.absent || 0, late: c.late || 0 },
+        ]));
+    }, [attendanceCounts.data]);
     const taughtSubjects = useMemo(() => [...new Set(
         (assignments.data || [])
             .map((a) => canonicalReportCardSubject(a.subject?.name))
@@ -1429,6 +1465,7 @@ function TermReportCards({ initialClass = null } = {}) {
                             taughtSubjects={taughtSubjects}
                             sectionsByKey={previewSectionsByKey}
                             allSections={savedSections}
+                            attendanceByStudent={attendanceByStudent}
                             mode={bisMode}
                             assessSubjectKey={assessSubjectKey}
                             onAssessSubjectChange={setAssessSubjectKey}
@@ -1468,6 +1505,7 @@ function TermReportCards({ initialClass = null } = {}) {
                                 teacherBySubject={teacherBySubject}
                                 taughtSubjects={taughtSubjects}
                                 sectionsByKey={sectionsByKeyForStudent(card.student.id)}
+                                attendanceByStudent={attendanceByStudent}
                             />
                         ))}
                     </Box>
@@ -1503,6 +1541,7 @@ function TermReportCards({ initialClass = null } = {}) {
                                     teacherBySubject={teacherBySubject}
                                     taughtSubjects={taughtSubjects}
                                     sectionsByKey={sectionsByKeyForStudent(card.student.id)}
+                                    attendanceByStudent={attendanceByStudent}
                                     pdfMode
                                 />
                             </Box>

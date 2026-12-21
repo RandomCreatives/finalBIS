@@ -4,7 +4,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { ThemeProvider } from '../theme';
 import ReportCards from '../pages/ReportCards';
 import {
-    academicYearApi, assignmentApi, classApi, marksheetApi, reportCardApi, studentApi, subjectApi, termApi,
+    academicYearApi, assignmentApi, attendanceApi, classApi, marksheetApi, reportCardApi, studentApi, subjectApi, termApi,
 } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
 import {
@@ -29,6 +29,7 @@ jest.mock('../utils/reportCardPdf', () => ({
 jest.mock('../api/endpoints', () => ({
     academicYearApi: { list: jest.fn() },
     assignmentApi: { subjects: jest.fn() },
+    attendanceApi: { reportCardCounts: jest.fn() },
     classApi: { list: jest.fn() },
     marksheetApi: { list: jest.fn() },
     reportCardApi: { sections: jest.fn(), saveSection: jest.fn() },
@@ -93,7 +94,16 @@ beforeEach(() => {
     subjectApi.list.mockResolvedValue(SUBJECTS);
     studentApi.list.mockResolvedValue(STUDENTS);
     marksheetApi.list.mockResolvedValue(MARKSHEETS);
-    termApi.list.mockResolvedValue([{ id: TERM_1, name: 'Term 1', isCurrent: true }]);
+    termApi.list.mockResolvedValue([{
+        id: TERM_1, name: 'Term 1', isCurrent: true, startsOn: '2026-09-07', endsOn: '2026-12-18',
+    }]);
+    // Bethlehem (st-2): 3 days absent, 2 late over the term; Abel: 1 absent.
+    attendanceApi.reportCardCounts.mockResolvedValue({
+        counts: [
+            { studentId: 'st-2', absent: 3, late: 2 },
+            { studentId: 'st-1', absent: 1, late: 0 },
+        ],
+    });
     termApi.current.mockResolvedValue({ term: { id: TERM_1, name: 'Term 1' }, currentWeek: 1 });
     academicYearApi.list.mockResolvedValue([{ id: 'yr', name: '2026/2027', isCurrent: true }]);
     assignmentApi.subjects.mockResolvedValue([]);
@@ -337,8 +347,12 @@ describe('Report cards page', () => {
         expect(preview.textContent).toContain('British International School, Addis Ababa');
         expect(preview.textContent).toContain('Rating scale:');
         expect(preview.textContent).toContain('Pleasing (P)');
-        expect(preview.textContent).toContain('Days absent');
-        expect(preview.textContent).toContain('Days late');
+        // Days absent/late come from the term's attendance registers.
+        await waitFor(() => expect(attendanceApi.reportCardCounts).toHaveBeenCalledWith(expect.objectContaining({
+            classId: CLASS_A, from: '2026-09-07', to: '2026-12-18',
+        })));
+        await waitFor(() => expect(preview.textContent).toContain('Days absent: 3'));
+        expect(preview.textContent).toContain('Days late: 2');
         expect(preview.textContent).not.toContain('TERM 1 REPORT CARD');
         const workHabitsAt = preview.textContent.indexOf('WORK HABITS AND SOCIAL SKILLS');
         expect(workHabitsAt).toBeGreaterThan(-1);

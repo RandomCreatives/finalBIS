@@ -155,6 +155,37 @@ const getAttendanceSummary = asyncHandler(async (req, res) => {
     res.json({ total, byStatus });
 });
 
+/**
+ * GET /api/attendance/report-card-counts?classId=&from=&to=
+ *
+ * Per-student days absent and days late over a date range (the term),
+ * from the homeroom registers — feeds the Days absent / Days late rows
+ * of the Report Card Work Habits table. "Days absent" counts every day
+ * the student was not in school (absent + excused); "days late" counts
+ * late arrivals. Only students with at least one such day are returned.
+ */
+const getReportCardCounts = asyncHandler(async (req, res) => {
+    const { classId, from, to } = req.query;
+    await assertClassAccess(req, classId);
+
+    const rows = await selectAll('attendance', 'student_id, status', (query) => query
+        .eq('school_id', req.user.school_id)
+        .eq('class_id', classId)
+        .is('subject_id', null)
+        .in('status', ['absent', 'excused', 'late'])
+        .gte('date', from)
+        .lte('date', to));
+
+    const counts = {};
+    for (const row of rows) {
+        const entry = (counts[row.student_id] ||= { studentId: row.student_id, absent: 0, late: 0 });
+        if (row.status === 'late') entry.late += 1;
+        else entry.absent += 1; // absent + excused: days not in school
+    }
+
+    res.json({ counts: Object.values(counts) });
+});
+
 
 /*
  * Monthly review & submission workflow.
@@ -1233,7 +1264,7 @@ const getDailyReport = asyncHandler(async (req, res) => {
 });
 
 module.exports = {
-    markAttendance, getClassAttendance, getStudentAttendance, getAttendanceSummary,
+    markAttendance, getClassAttendance, getStudentAttendance, getAttendanceSummary, getReportCardCounts,
     getMonthlySummary, getMonthlyGrid, submitMonth, returnMonth, listSubmissions, exportCsv, exportMonthlyXlsx,
     getDailyReport, buildDailyReport, getWeekReport, buildWeekReport,
 };

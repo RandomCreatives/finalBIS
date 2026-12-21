@@ -568,6 +568,17 @@ router.get(
 
 router.get('/attendance/summary', authenticate, attendance.getAttendanceSummary);
 
+// Per-student days absent/late for a date range (Report Card Work Habits rows).
+router.get(
+    '/attendance/report-card-counts',
+    authenticate,
+    query('classId').isUUID().withMessage('classId is required'),
+    query('from').matches(/^\d{4}-\d{2}-\d{2}$/).withMessage('from must be YYYY-MM-DD'),
+    query('to').matches(/^\d{4}-\d{2}-\d{2}$/).withMessage('to must be YYYY-MM-DD'),
+    validate,
+    attendance.getReportCardCounts
+);
+
 // The office's week view: every class's registers Monday–Friday, any week.
 router.get(
     '/attendance/week',
