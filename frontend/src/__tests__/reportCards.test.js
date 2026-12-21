@@ -4,9 +4,10 @@ import { BrowserRouter } from 'react-router-dom';
 import { ThemeProvider } from '../theme';
 import ReportCards from '../pages/ReportCards';
 import {
-    academicYearApi, classApi, marksheetApi, studentApi, subjectApi, termApi,
+    academicYearApi, assignmentApi, classApi, marksheetApi, studentApi, subjectApi, termApi,
 } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
+import { clearApiCache } from '../hooks/useApi';
 import { buildReportCards, gradeFor } from '../utils/reportCards';
 
 jest.mock('../auth/AuthContext', () => ({
@@ -15,6 +16,7 @@ jest.mock('../auth/AuthContext', () => ({
 
 jest.mock('../api/endpoints', () => ({
     academicYearApi: { list: jest.fn() },
+    assignmentApi: { subjects: jest.fn() },
     classApi: { list: jest.fn() },
     marksheetApi: { list: jest.fn() },
     settlingInApi: { classReport: jest.fn(), saveSection: jest.fn() },
@@ -66,6 +68,9 @@ const renderPage = ({
 
 beforeEach(() => {
     jest.clearAllMocks();
+    // useApi caches responses in module state across tests in this file;
+    // clear it so each test really fetches through the mocks.
+    clearApiCache();
     classApi.list.mockResolvedValue([{
         id: CLASS_A,
         name: 'Year 3 - Blue',
@@ -78,6 +83,7 @@ beforeEach(() => {
     termApi.list.mockResolvedValue([{ id: TERM_1, name: 'Term 1', isCurrent: true }]);
     termApi.current.mockResolvedValue({ term: { id: TERM_1, name: 'Term 1' }, currentWeek: 1 });
     academicYearApi.list.mockResolvedValue([{ id: 'yr', name: '2026/2027', isCurrent: true }]);
+    assignmentApi.subjects.mockResolvedValue([]);
 });
 
 describe('buildReportCards', () => {
@@ -118,7 +124,7 @@ describe('buildReportCards', () => {
 });
 
 describe('Report cards page', () => {
-    test('disables Report Card for main teachers and keeps Settling In active', () => {
+    test('main teachers land on Settling In but can switch to the Report Card', async () => {
         useAuth.mockReturnValue({ user: { id: 'u-main', name: 'Main Teacher', role: 'main_teacher' } });
         render(
             <ThemeProvider>
@@ -129,25 +135,71 @@ describe('Report cards page', () => {
         );
 
         const termReport = screen.getByRole('button', { name: 'Report Card' });
-        expect(termReport).toBeDisabled();
+        expect(termReport).not.toBeDisabled();
         expect(screen.getByRole('button', { name: 'Settling In Report' })).toHaveAttribute('aria-pressed', 'true');
         fireEvent.click(termReport);
-        expect(screen.queryByTestId('report-class-select')).not.toBeInTheDocument();
+        expect(await screen.findByTestId('report-class-select')).toBeInTheDocument();
     });
 
-    test('subject teachers are directed to their Settling In workflow instead of shared term report cards', () => {
-        useAuth.mockReturnValue({ user: { id: 'u-subject', name: 'Subject Teacher', role: 'subject_teacher' } });
-        render(
-            <ThemeProvider>
-                <BrowserRouter>
-                    <ReportCards />
-                </BrowserRouter>
-            </ThemeProvider>,
-        );
+    test('subject teachers can open the BIS preview with Year 3 criteria and assigned teacher names', async () => {
+        assignmentApi.subjects.mockResolvedValue({
+            assignments: [
+                { subject: { id: 'sub-eng', name: 'English' }, teacher: { id: 'u-em', name: 'Mr Emmanuel Mushi' } },
+            ],
+        });
+        renderPage({ user: { id: 'u-subject', name: 'Subject Teacher', role: 'subject_teacher' } });
 
-        expect(screen.getByText(/Subject Home → Settling In/)).toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'Report Card' })).not.toBeInTheDocument();
+        // Report Card is theirs to open; Settling In stays off this page for them.
+        expect(screen.getByRole('button', { name: 'Report Card' })).toHaveAttribute('aria-pressed', 'true');
         expect(screen.queryByRole('button', { name: 'Settling In Report' })).not.toBeInTheDocument();
+
+        fireEvent.mouseDown(within(screen.getByTestId('report-class-select')).getByRole('combobox'));
+        fireEvent.click(await screen.findByRole('option', { name: 'Year 3 - Blue' }));
+        await screen.findByTestId('report-summary-grid');
+
+        fireEvent.click(within(screen.getByTestId('report-view-toggle')).getByText('BIS preview'));
+
+        const preview = await screen.findByTestId('bis-report-preview');
+        // Real Year 3 criteria from the criteria document...
+        expect(within(preview).getByText(/To sort words up to the third letter/)).toBeInTheDocument();
+        expect(within(preview).getByText(/To read, represent and round three-digit numbers/)).toBeInTheDocument();
+        expect(within(preview).getByText(/WORK HABITS AND SOCIAL SKILLS/)).toBeInTheDocument();
+        expect(within(preview).getByText(/Listens attentively during instruction\./)).toBeInTheDocument();
+        // ...with the assigned teacher's name instead of the placeholder,
+        // and no placeholder objective rows for configured subjects.
+        await waitFor(() => expect(preview.textContent).toContain('Teacher: Mr Emmanuel Mushi'));
+        expect(preview.textContent).not.toContain('Principal-defined learning objective will appear here');
+    });
+
+    test('BIS preview uses Year 4 criteria for a Year 4 class', async () => {
+        classApi.list.mockResolvedValue([
+            { id: CLASS_A, name: 'Year 3 - Blue', yearLevel: 3, mainTeacher: { id: 'u-main', name: 'Main Teacher' } },
+            { id: 'class-b', name: 'Year 4 - Blue', yearLevel: 4, mainTeacher: { id: 'u-main-4', name: 'Year 4 Teacher' } },
+        ]);
+        renderPage();
+
+        fireEvent.mouseDown(within(screen.getByTestId('report-class-select')).getByRole('combobox'));
+        fireEvent.click(await screen.findByRole('option', { name: 'Year 4 - Blue' }));
+        await screen.findByTestId('report-summary-grid');
+
+        fireEvent.click(within(screen.getByTestId('report-view-toggle')).getByText('BIS preview'));
+
+        const preview = await screen.findByTestId('bis-report-preview');
+        expect(within(preview).getByText(/To read, write, compare and order 4-digit numbers/)).toBeInTheDocument();
+        expect(within(preview).getByText(/basic concept of harmony/)).toBeInTheDocument();
+        expect(within(preview).getByText(/identify common items found in a pencil case/i)).toBeInTheDocument();
+        expect(within(preview).getByText(/WORK HABITS AND SOCIAL SKILLS/)).toBeInTheDocument();
+        // Year 4 is fully configured now — no placeholder objective rows,
+        // and no Year 3-only wording leaks in.
+        expect(preview.textContent).not.toContain('Principal-defined learning objective will appear here');
+        expect(preview.textContent).not.toContain('sort words up to the third letter');
+    });
+
+    test('non-teaching staff do not get the report-card views', () => {
+        renderPage({ user: { id: 'u-nurse', name: 'Nurse', role: 'nurse' } });
+
+        expect(screen.getByText(/available to teaching staff/)).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Report Card' })).not.toBeInTheDocument();
         expect(screen.queryByTestId('report-class-select')).not.toBeInTheDocument();
     });
 

@@ -7,12 +7,19 @@ import {
 import PrintIcon from '@mui/icons-material/Print';
 import GridViewIcon from '@mui/icons-material/GridView';
 import {
-    academicYearApi, classApi, marksheetApi, studentApi, subjectApi, termApi,
+    academicYearApi, assignmentApi, classApi, marksheetApi, studentApi, subjectApi, termApi,
 } from '../api/endpoints';
 import useApi from '../hooks/useApi';
 import PageHeader from '../components/PageHeader';
 import DataState from '../components/DataState';
 import { buildReportCards } from '../utils/reportCards';
+import {
+    REPORT_CARD_SUBJECT_PAGES,
+    canonicalReportCardSubject,
+    reportCardObjectivesFor,
+    reportCardSubjectsForYear,
+    reportCardWorkHabitsFor,
+} from '../utils/reportCardCriteria';
 import { formatDay } from '../utils/schoolTime';
 import { useAuth } from '../auth/AuthContext';
 import SettlingInReports from './SettlingInReports';
@@ -136,14 +143,6 @@ function ReportSheet({ card, className, termName, yearName }) {
     );
 }
 
-const BIS_SUBJECT_GROUPS = [
-    ['English'],
-    ['Mathematics', 'Science'],
-    ['History', 'Geography'],
-    ['Amharic', 'Music', 'French'],
-    ['Physical Education', 'Art', 'IT', 'ICT'],
-];
-
 const formatReportDate = (value) => {
     if (!value) return '—';
     if (!/^\d{4}-\d{2}-\d{2}/.test(String(value))) return value;
@@ -219,19 +218,22 @@ function BISSummaryPage({ student, className, termName, term, homeroomTeacher, y
     );
 }
 
+// Shown only for subjects/year levels with no criteria configured yet
+// (e.g. Year 4 until its criteria document is added).
 const PREVIEW_OBJECTIVES = [
     'Principal-defined learning objective will appear here.',
     'Teacher progress rating will appear here.',
     'Target and next step will appear here.',
 ];
 
-function PreviewSubject({ name, row }) {
+function PreviewSubject({ name, objectives, teacherName, row }) {
+    const objectiveRows = objectives?.length ? objectives : PREVIEW_OBJECTIVES;
     return (
         <Box sx={{ border: '1px solid #94a3b8', mb: 1, p: 1.25, ...{ fontFamily: '"Times New Roman", Georgia, serif' } }}>
             <Stack direction="row" justifyContent="space-between" alignItems="baseline" sx={{ mb: 0.5 }}>
                 <Typography sx={{ fontWeight: 900, fontFamily: 'inherit', fontSize: 15 }}>{name}</Typography>
                 <Typography sx={{ fontSize: 11, color: '#475569', fontFamily: 'inherit' }}>
-                    Teacher: To be assigned
+                    Teacher: {teacherName || 'To be assigned'}
                 </Typography>
             </Stack>
             <Table size="small" sx={{ '& th, & td': { border: '1px solid #cbd5e1', py: 0.5, fontFamily: 'inherit' } }}>
@@ -244,8 +246,8 @@ function PreviewSubject({ name, row }) {
                     </TableRow>
                 </TableHead>
                 <TableBody>
-                    {PREVIEW_OBJECTIVES.map((objective) => (
-                        <TableRow key={objective}>
+                    {objectiveRows.map((objective, index) => (
+                        <TableRow key={`${index}-${objective}`}>
                             <TableCell sx={{ fontSize: 11 }}>{objective}</TableCell>
                             <TableCell align="center" sx={{ color: '#94a3b8' }}>□</TableCell>
                             <TableCell align="center" sx={{ color: '#94a3b8' }}>□</TableCell>
@@ -263,7 +265,48 @@ function PreviewSubject({ name, row }) {
     );
 }
 
-function BISPreviewPage({ pageNumber, title, children, student, className, termName, yearName }) {
+function PreviewWorkHabits({ items, teacherName }) {
+    if (!items?.length) return null;
+    return (
+        <Box sx={{ border: '1px solid #94a3b8', mb: 1, p: 1.25, ...{ fontFamily: '"Times New Roman", Georgia, serif' } }}>
+            <Typography sx={{ fontWeight: 900, fontFamily: 'inherit', fontSize: 13, mb: 0.5 }}>
+                WORK HABITS AND SOCIAL SKILLS
+            </Typography>
+            <Typography sx={{ fontSize: 11, color: '#475569', fontFamily: 'inherit', mb: 0.75 }}>
+                Rating scale: Pleasing (P) · Good (G) · Satisfactory (S) · Needs improvement (N)
+            </Typography>
+            <Table size="small" sx={{ '& th, & td': { border: '1px solid #cbd5e1', py: 0.5, fontFamily: 'inherit' } }}>
+                <TableHead>
+                    <TableRow sx={{ bgcolor: '#eef2ff' }}>
+                        <TableCell>Work habit</TableCell>
+                        <TableCell align="center" sx={{ width: 36 }}>P</TableCell>
+                        <TableCell align="center" sx={{ width: 36 }}>G</TableCell>
+                        <TableCell align="center" sx={{ width: 36 }}>S</TableCell>
+                        <TableCell align="center" sx={{ width: 36 }}>N</TableCell>
+                    </TableRow>
+                </TableHead>
+                <TableBody>
+                    {items.map((item) => (
+                        <TableRow key={item}>
+                            <TableCell sx={{ fontSize: 11 }}>{item}</TableCell>
+                            <TableCell align="center" sx={{ color: '#94a3b8' }}>□</TableCell>
+                            <TableCell align="center" sx={{ color: '#94a3b8' }}>□</TableCell>
+                            <TableCell align="center" sx={{ color: '#94a3b8' }}>□</TableCell>
+                            <TableCell align="center" sx={{ color: '#94a3b8' }}>□</TableCell>
+                        </TableRow>
+                    ))}
+                </TableBody>
+            </Table>
+            {teacherName && (
+                <Typography sx={{ fontSize: 11, color: '#475569', fontFamily: 'inherit', mt: 0.5 }}>
+                    Teacher: {teacherName}
+                </Typography>
+            )}
+        </Box>
+    );
+}
+
+function BISPreviewPage({ pageNumber, totalPages, title, children, student, className, termName, yearName }) {
     const font = { fontFamily: '"Times New Roman", Georgia, serif' };
     return (
         <Box sx={{
@@ -281,7 +324,7 @@ function BISPreviewPage({ pageNumber, title, children, student, className, termN
                 </Box>
                 <Box sx={{ textAlign: 'right' }}>
                     <Typography sx={{ fontWeight: 900, fontSize: 13, ...font }}>{termName?.toUpperCase()} REPORT CARD</Typography>
-                    <Typography sx={{ fontSize: 11, color: '#475569', ...font }}>Page {pageNumber} of 5 · {yearName}</Typography>
+                    <Typography sx={{ fontSize: 11, color: '#475569', ...font }}>Page {pageNumber} of {totalPages} · {yearName}</Typography>
                 </Box>
             </Stack>
             <Divider sx={{ borderColor: '#1e3a8a', mb: 1 }} />
@@ -296,15 +339,39 @@ function BISPreviewPage({ pageNumber, title, children, student, className, termN
     );
 }
 
-function BISReportPreview({ card, className, termName, term, yearName, homeroomTeacher }) {
-    const rowBySubject = Object.fromEntries(card.rows.map((row) => [row.subject.name, row]));
-    const pageGroups = BIS_SUBJECT_GROUPS.map((group) => group.filter((name) =>
-        name in rowBySubject || ['History', 'Geography', 'IT'].includes(name)
-    ));
+function BISReportPreview({
+    card, className, termName, term, yearName, homeroomTeacher,
+    yearLevel, teacherBySubject = {}, taughtSubjects = [],
+}) {
+    const rowBySubject = Object.fromEntries(
+        card.rows.map((row) => [canonicalReportCardSubject(row.subject.name), row]),
+    );
+    const criteriaSubjects = reportCardSubjectsForYear(yearLevel);
+    const hasSubject = (name) => {
+        const canonical = canonicalReportCardSubject(name);
+        return canonical in rowBySubject
+            || taughtSubjects.includes(canonical)
+            || criteriaSubjects.includes(canonical);
+    };
+    const pageGroups = REPORT_CARD_SUBJECT_PAGES
+        .map((page) => ({
+            ...page,
+            // Pages flagged onlyWithMarks (History/Geography — in neither
+            // criteria document) appear only when this student has marks.
+            subjects: page.subjects.filter((name) => (page.onlyWithMarks
+                ? canonicalReportCardSubject(name) in rowBySubject
+                : hasSubject(name))),
+        }))
+        .filter((page) => page.subjects.length > 0);
+    const workHabits = reportCardWorkHabitsFor(yearLevel);
+    const totalPages = pageGroups.length + 1;
     return (
         <Box data-testid="bis-report-preview">
             <Alert severity="info" sx={{ mb: 2, maxWidth: 900, mx: 'auto' }}>
-                Preview only. No report-card data is saved. Objectives, ratings, targets and teacher names will come from the Principal-approved report-card setup.
+                Preview only. No report-card data is saved.
+                {criteriaSubjects.length > 0
+                    ? ` Learning objectives are the Year ${yearLevel} report-card criteria; subjects without criteria yet show placeholders.`
+                    : ' Report-card criteria for this year level have not been added yet, so objectives show placeholders.'}
             </Alert>
             <BISSummaryPage
                 student={card.student}
@@ -314,11 +381,31 @@ function BISReportPreview({ card, className, termName, term, yearName, homeroomT
                 yearName={yearName}
                 homeroomTeacher={homeroomTeacher}
             />
-            {pageGroups.map((group, index) => (
-                <BISPreviewPage key={group.join('-')} pageNumber={index + 2} title={group.join(' and ')} student={card.student} className={className} termName={termName} yearName={yearName}>
-                    {group.length === 0
-                        ? <Typography sx={{ color: '#64748b', fontFamily: 'inherit' }}>Subject sections will appear here when configured.</Typography>
-                        : group.map((name) => <PreviewSubject key={name} name={name} row={rowBySubject[name]} />)}
+            {pageGroups.length === 0 ? (
+                <BISPreviewPage
+                    pageNumber={2} totalPages={2} title="Subjects"
+                    student={card.student} className={className} termName={termName} yearName={yearName}
+                >
+                    <Typography sx={{ color: '#64748b', fontFamily: 'inherit' }}>
+                        Subject sections will appear here when subjects or criteria are configured for this class.
+                    </Typography>
+                </BISPreviewPage>
+            ) : pageGroups.map((page, index) => (
+                <BISPreviewPage
+                    key={page.subjects.join('-')}
+                    pageNumber={index + 2} totalPages={totalPages} title={page.subjects.join(' and ')}
+                    student={card.student} className={className} termName={termName} yearName={yearName}
+                >
+                    {page.subjects.map((name) => (
+                        <PreviewSubject
+                            key={name}
+                            name={name}
+                            objectives={reportCardObjectivesFor(yearLevel, name)}
+                            teacherName={teacherBySubject[name]}
+                            row={rowBySubject[name]}
+                        />
+                    ))}
+                    {page.workHabits && <PreviewWorkHabits items={workHabits} teacherName={homeroomTeacher} />}
                 </BISPreviewPage>
             ))}
         </Box>
@@ -350,6 +437,16 @@ function TermReportCards() {
         [classId, resolvedTermId],
         { cacheKey: `marksheets-${classId || 'none'}-${resolvedTermId || 'none'}`, syncTopic: 'assessments', cacheTtl: 5 * 60 * 1000 },
     );
+    // Teaching assignments for this class — used by the BIS preview to name
+    // each subject's teacher. Failure is non-fatal (names fall back to
+    // "To be assigned"), so a hiccup there never blocks the report cards.
+    const assignments = useApi(
+        () => (classId
+            ? assignmentApi.subjects({ classId }).then((d) => d.assignments || []).catch(() => [])
+            : Promise.resolve([])),
+        [classId],
+        { cacheKey: `class-subjects-${classId || 'none'}`, syncTopic: 'assignments', cacheTtl: 10 * 60 * 1000 },
+    );
 
     const classRecord = (classes.data || []).find((c) => c.id === classId);
     const className = classRecord?.name || '';
@@ -358,6 +455,17 @@ function TermReportCards() {
     const termName = termRecord?.name || '';
     const yearName = (years.data || []).find((y) => y.isCurrent)?.name || '';
     const homeroomTeacher = classRecord?.mainTeacher?.name || '';
+    const yearLevel = classRecord?.yearLevel ?? null;
+    const teacherBySubject = useMemo(() => Object.fromEntries(
+        (assignments.data || [])
+            .filter((a) => a.subject?.name && a.teacher?.name)
+            .map((a) => [canonicalReportCardSubject(a.subject.name), a.teacher.name]),
+    ), [assignments.data]);
+    const taughtSubjects = useMemo(() => [...new Set(
+        (assignments.data || [])
+            .map((a) => canonicalReportCardSubject(a.subject?.name))
+            .filter(Boolean),
+    )], [assignments.data]);
 
     const cards = useMemo(
         () => buildReportCards(students.data || [], subjects.data || [], marksheets.data || []),
@@ -528,6 +636,9 @@ function TermReportCards() {
                             term={termRecord}
                             yearName={yearName}
                             homeroomTeacher={homeroomTeacher}
+                            yearLevel={yearLevel}
+                            teacherBySubject={teacherBySubject}
+                            taughtSubjects={taughtSubjects}
                         />
                     ) : (
                         <Alert severity="info">Choose a student for the detailed preview.</Alert>
@@ -543,18 +654,19 @@ export default function ReportCards({ initialClass = null } = {}) {
     const isAdmin = user?.role === 'admin';
     const isMainTeacher = user?.role === 'main_teacher';
     const canAccessSettlingIn = isAdmin || isMainTeacher;
-    const [reportType, setReportType] = useState(isMainTeacher ? 'settling-in' : 'report-card');
-    const activeReportType = isMainTeacher ? 'settling-in' : reportType;
+    // The term report-card views (Summary / Print / BIS preview) are open to
+    // all teaching staff. Settling In stays admin + main-teacher on this page
+    // (subject teachers use Subject Home → Settling In for their assessments).
+    const canUseReportCard = ['admin', 'main_teacher', 'assistant_teacher', 'subject_teacher'].includes(user?.role);
+    const [reportType, setReportType] = useState(null);
+    // Main teachers land on Settling In (their workflow) but may switch;
+    // everyone else lands on the Report Card.
+    const activeReportType = reportType || (isMainTeacher ? 'settling-in' : 'report-card');
 
-    useEffect(() => {
-        if (isMainTeacher) setReportType('settling-in');
-        else if (!isAdmin) setReportType('report-card');
-    }, [isAdmin, isMainTeacher]);
-
-    if (!isAdmin && !isMainTeacher) {
+    if (!canUseReportCard) {
         return (
             <Alert severity="info">
-                Subject-teacher Settling In assessments are available from Subject Home → Settling In.
+                Report cards are available to teaching staff. Please ask your class teacher or the office if you need a copy.
             </Alert>
         );
     }
@@ -568,7 +680,7 @@ export default function ReportCards({ initialClass = null } = {}) {
                     aria-label="Report type"
                     data-testid="report-type-toggle"
                 >
-                    <ToggleButton value="report-card" disabled={isMainTeacher}
+                    <ToggleButton value="report-card"
                         sx={{ textTransform: 'none', fontWeight: 700 }}>
                         Report Card
                     </ToggleButton>

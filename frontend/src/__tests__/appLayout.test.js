@@ -80,14 +80,19 @@ describe('AppLayout (staff workspace shell)', () => {
         expect(within(nav).getByText('Attendance')).toBeInTheDocument();
         expect(within(nav).getByText('Students')).toBeInTheDocument();
         expect(within(nav).getByText('Student Portal')).toBeInTheDocument();
-        expect(within(nav).queryByText('Report Cards')).not.toBeInTheDocument();
+        // Report Cards (incl. BIS preview) are open to all teaching staff
+        expect(within(nav).getByText('Report Cards')).toBeInTheDocument();
         expect(screen.getByText(/Main teacher workspace · 2026\/2027/)).toBeInTheDocument();
     });
 
-    test('subject teachers do not see the shared Report Cards entry', () => {
+    test('subject teachers see the shared Report Cards entry', () => {
         renderShell('subject_teacher');
         const nav = screen.getByTestId('side-nav');
-        expect(within(nav).queryByText('Report Cards')).not.toBeInTheDocument();
+        // BIS preview was opened to all teaching staff.
+        expect(within(nav).getByText('Report Cards')).toBeInTheDocument();
         expect(within(nav).getByText('Marksheets')).toBeInTheDocument();
+        // Admin-only pages still stay hidden.
+        expect(within(nav).queryByText('Staff Assignment')).not.toBeInTheDocument();
+        expect(within(nav).queryByText('Communications')).not.toBeInTheDocument();
     });
 });
