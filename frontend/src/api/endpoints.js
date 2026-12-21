@@ -222,6 +222,7 @@ export const attendanceApi = {
     daily: (params) => client.get('/attendance/daily', { params }).then((r) => r.data),
     week: (params) => client.get('/attendance/week', { params }).then((r) => r.data),
     monthlyGrid: (params) => client.get('/attendance/monthly-grid', { params }).then((r) => r.data),
+    reportCardCounts: (params) => client.get('/attendance/report-card-counts', { params }).then((r) => r.data),
     submitMonth: (payload) => client.post('/attendance/submit', payload).then((r) => r.data),
     returnMonth: (payload) => client.post('/attendance/return', payload).then((r) => r.data),
     submissions: (params) => client.get('/attendance/submissions', { params }).then((r) => r.data),
