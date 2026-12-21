@@ -7,11 +7,23 @@ import {
     academicYearApi, assignmentApi, classApi, marksheetApi, reportCardApi, studentApi, subjectApi, termApi,
 } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
+import {
+    createReportCardPdf, createReportCardPdfZip, downloadBlob,
+    reportCardClassZipFilename, reportCardStudentPdfFilename,
+} from '../utils/reportCardPdf';
 import { clearApiCache } from '../hooks/useApi';
 import { buildReportCards, gradeFor } from '../utils/reportCards';
 
 jest.mock('../auth/AuthContext', () => ({
     useAuth: jest.fn(),
+}));
+
+jest.mock('../utils/reportCardPdf', () => ({
+    createReportCardPdf: jest.fn(),
+    createReportCardPdfZip: jest.fn(),
+    downloadBlob: jest.fn(),
+    reportCardStudentPdfFilename: jest.fn((student) => `${student.name}.pdf`),
+    reportCardClassZipFilename: jest.fn(() => 'Report-Cards.zip'),
 }));
 
 jest.mock('../api/endpoints', () => ({
@@ -86,6 +98,10 @@ beforeEach(() => {
     academicYearApi.list.mockResolvedValue([{ id: 'yr', name: '2026/2027', isCurrent: true }]);
     assignmentApi.subjects.mockResolvedValue([]);
     reportCardApi.sections.mockResolvedValue({ sections: [] });
+    createReportCardPdf.mockResolvedValue(new Blob(['student-pdf'], { type: 'application/pdf' }));
+    createReportCardPdfZip.mockResolvedValue(new Blob(['class-zip'], { type: 'application/zip' }));
+    reportCardStudentPdfFilename.mockImplementation((student) => `${student.name}.pdf`);
+    reportCardClassZipFilename.mockImplementation(() => 'Report-Cards.zip');
     reportCardApi.saveSection.mockImplementation((payload) => Promise.resolve({
         section: {
             studentId: payload.studentId,
@@ -176,8 +192,7 @@ describe('Report cards page', () => {
         fireEvent.click(within(screen.getByTestId('report-view-toggle')).getByText('BIS preview'));
 
         const preview = await screen.findByTestId('bis-report-preview');
-        // Real Year 3 criteria from the criteria document (each objective
-        // appears on its printed page and again in the tick editor below).
+        // Real Year 3 criteria from the criteria document.
         expect(within(preview).getAllByText(/To sort words up to the third letter/).length).toBeGreaterThan(0);
         expect(within(preview).getAllByText(/To read, represent and round three-digit numbers/).length).toBeGreaterThan(0);
         expect(within(preview).getAllByText(/WORK HABITS AND SOCIAL SKILLS/).length).toBeGreaterThan(0);
@@ -202,7 +217,7 @@ describe('Report cards page', () => {
         fireEvent.click(within(screen.getByTestId('report-view-toggle')).getByText('BIS preview'));
 
         const preview = await screen.findByTestId('bis-report-preview');
-        // Objectives render on the printed pages and in the tick editor.
+        // Objectives render on the printed pages.
         expect(within(preview).getAllByText(/To read, write, compare and order 4-digit numbers/).length).toBeGreaterThan(0);
         expect(within(preview).getAllByText(/basic concept of harmony/).length).toBeGreaterThan(0);
         expect(within(preview).getAllByText(/identify common items found in a pencil case/i).length).toBeGreaterThan(0);
@@ -316,12 +331,22 @@ describe('Report cards page', () => {
         expect(preview.textContent).toContain('Targets: Read at home every day.');
         expect(preview.textContent).toContain('Saved ratings: 2 of 6');
 
+        // The Assess workspace pre-fills from the same saved ticks.
+        fireEvent.click(within(screen.getByTestId('bis-mode-toggle')).getByText('Assess'));
         const editor = within(await screen.findByTestId('criteria-editor-english'));
-        expect(editor.getByRole('radio', { name: /WA for To sort words/ })).toBeChecked();
-        expect(editor.getByRole('radio', { name: /WW for To write their own non-fiction/ })).toBeChecked();
+        expect(editor.getByRole('button', { name: /Working Above for To sort words/ }))
+            .toHaveAttribute('aria-pressed', 'true');
+        expect(editor.getByRole('button', { name: /Working Within for To write their own non-fiction/ }))
+            .toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByTestId('report-card-progress-table')).toBeInTheDocument();
     });
 
     test('a teacher ticks an objective, adds a target and saves the section', async () => {
+        assignmentApi.subjects.mockResolvedValue({
+            assignments: [
+                { subject: { id: 'sub-eng', name: 'English' }, teacher: { id: 'u-subject', name: 'Subject Teacher' } },
+            ],
+        });
         renderPage({ user: { id: 'u-subject', name: 'Subject Teacher', role: 'subject_teacher' } });
 
         fireEvent.mouseDown(within(screen.getByTestId('report-class-select')).getByRole('combobox'));
@@ -329,10 +354,21 @@ describe('Report cards page', () => {
         await screen.findByTestId('report-summary-grid');
 
         fireEvent.click(within(screen.getByTestId('report-view-toggle')).getByText('BIS preview'));
+        fireEvent.click(within(screen.getByTestId('bis-mode-toggle')).getByText('Assess'));
+
+        // Class progress opens a student's section in the assessor.
+        fireEvent.click(screen.getByTestId('report-card-open-st-1-english'));
+        const abelEditor = within(await screen.findByTestId('criteria-editor-english'));
+        expect(await abelEditor.findByText(/Abel Tesfaye · English/)).toBeInTheDocument();
+
+        // Back to Bethlehem (roll order first) via the student select.
+        fireEvent.mouseDown(within(screen.getByTestId('report-card-student-select')).getByRole('combobox'));
+        fireEvent.click(await screen.findByRole('option', { name: 'Bethlehem Adera' }));
 
         // Preview defaults to roll order: Bethlehem (st-2) is first.
         const editor = within(await screen.findByTestId('criteria-editor-english'));
-        fireEvent.click(editor.getByRole('radio', { name: /WT for To sort words/ }));
+        fireEvent.click(editor.getByRole('button', { name: /Working Towards for To sort words/ }));
+        fireEvent.click(editor.getByRole('button', { name: /Effort E — Excellent/ }));
         fireEvent.change(editor.getByLabelText(/Target \/ next step/), {
             target: { value: 'Practise ABC order daily' },
         });
@@ -344,10 +380,13 @@ describe('Report cards page', () => {
             termId: TERM_1,
             subjectName: 'English',
             ratings: expect.objectContaining({ 'y3-english-01': 'WT' }),
+            effort: 'E',
             targets: 'Practise ABC order daily',
         })));
-        expect(await screen.findByText('Saved')).toBeInTheDocument();
-        // The saved tick now prints on the preview page.
+        expect(await screen.findByText(/English saved for Bethlehem Adera\./)).toBeInTheDocument();
+
+        // Back in Preview / print the saved tick shows as ✓.
+        fireEvent.click(within(screen.getByTestId('bis-mode-toggle')).getByText('Preview / print'));
         await waitFor(() => expect(screen.getByTestId('bis-report-preview').textContent).toContain('✓'));
     });
 
@@ -360,8 +399,43 @@ describe('Report cards page', () => {
 
         fireEvent.click(within(screen.getByTestId('report-view-toggle')).getByText('BIS preview'));
 
+        fireEvent.click(within(screen.getByTestId('bis-mode-toggle')).getByText('Assess'));
         const editor = within(await screen.findByTestId('criteria-editor-english'));
-        expect(editor.getByRole('radio', { name: /WT for To sort words/ })).toBeDisabled();
+        expect(editor.getByRole('button', { name: /Working Towards for To sort words/ })).toBeDisabled();
         expect(screen.getByTestId('save-criteria-english')).toBeDisabled();
+        expect(screen.getByText(/read-only for your account/)).toBeInTheDocument();
+    });
+
+    test('preview mode downloads the selected student PDF, the class ZIP and prints', async () => {
+        const printSpy = jest.spyOn(window, 'print').mockImplementation(() => {});
+        renderPage();
+
+        fireEvent.mouseDown(within(screen.getByTestId('report-class-select')).getByRole('combobox'));
+        fireEvent.click(await screen.findByRole('option', { name: 'Year 3 - Blue' }));
+        await screen.findByTestId('report-summary-grid');
+
+        fireEvent.click(within(screen.getByTestId('report-view-toggle')).getByText('BIS preview'));
+
+        // The hidden PDF area holds one exportable report per student.
+        expect(await screen.findByTestId('report-card-pdf-student-st-2')).toBeInTheDocument();
+        expect(screen.getByTestId('bis-report-print-area')).toBeInTheDocument();
+
+        // Selected student (Bethlehem, first in roll order) downloads alone.
+        fireEvent.click(screen.getByTestId('report-card-download-student-pdf-button'));
+        await waitFor(() => expect(createReportCardPdf).toHaveBeenCalled());
+        expect(createReportCardPdf.mock.calls[0][0].id).toBe('report-card-pdf-student-st-2');
+        await waitFor(() => expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), 'Bethlehem Adera.pdf'));
+
+        // The class ZIP carries one PDF per student, in roll order.
+        fireEvent.click(screen.getByTestId('report-card-download-class-zip-button'));
+        await waitFor(() => expect(createReportCardPdfZip).toHaveBeenCalled());
+        const entries = createReportCardPdfZip.mock.calls[0][0];
+        expect(entries.map((e) => e.filename)).toEqual(['Bethlehem Adera.pdf', 'Abel Tesfaye.pdf']);
+        await waitFor(() => expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), 'Report-Cards.zip'));
+
+        // Browser printing goes through the hidden print area.
+        fireEvent.click(screen.getByTestId('bis-print-student-button'));
+        await waitFor(() => expect(printSpy).toHaveBeenCalled());
+        printSpy.mockRestore();
     });
 });
