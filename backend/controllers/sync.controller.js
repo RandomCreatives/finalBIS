@@ -4,6 +4,13 @@ const { asyncHandler } = require('../utils/errors');
 
 const PAGE_SIZE = 1000;
 
+// Live-sync polls arrive every 20s from every open tab. Results are cached
+// per school for 15s (single-flight) so a burst of polls coalesces into one
+// database hit instead of one full recompute per tab per instance.
+const SYNC_CACHE_TTL_MS = 15_000;
+const syncCache = new Map(); // schoolId -> { payload, expiry }
+const syncInflight = new Map(); // schoolId -> Promise<payload>
+
 const isMissingOptionalTable = (error) =>
     error?.code === '42P01'
     || error?.code === 'PGRST205'
@@ -44,16 +51,41 @@ function digestRows(rows, serialize) {
 }
 
 /**
- * GET /api/sync/version
- *
- * Stateless, serverless-safe live-sync fingerprint derived directly from
- * school tables so open web portals, installed PWAs, and Telegram Mini Apps
- * detect roster, pending-request, staffing, and assessment changes immediately
- * regardless of which serverless instance handled the write.
+ * Fast path: fingerprints computed inside Postgres by the `sync_version`
+ * RPC (see supabase/migrations/036_sync_version_rpc.sql). The response is
+ * ~300 bytes instead of downloading every row of 8 tables (~1.4 MB, mostly
+ * assessment_marks + marksheets) on every 20s poll — the single largest
+ * source of Supabase egress. Returns null on any RPC failure so callers
+ * fall back to the scan implementation below.
  */
-const getSyncVersion = asyncHandler(async (req, res) => {
-    const schoolId = req.user.school_id;
+async function fetchViaRpc(schoolId) {
+    try {
+        const { data, error } = await supabase.rpc('sync_version', {
+            p_school_id: schoolId,
+        });
+        if (error || !Array.isArray(data) || data.length === 0) return null;
+        const row = data[0];
+        if (!row || !row.version || !row.students_version) return null;
+        return {
+            version: row.version,
+            studentsVersion: row.students_version,
+            assignmentsVersion: row.assignments_version,
+            assessmentsVersion: row.assessments_version,
+            assessmentMarksVersion: row.assessment_marks_version,
+            marksheetsVersion: row.marksheets_version,
+        };
+    } catch {
+        return null;
+    }
+}
 
+/**
+ * Fallback: original implementation — download the tracked rows and hash
+ * them in Node. Kept for environments where migration 036 has not been
+ * applied yet (and used by the offline test stub, which has no RPC).
+ * Semantics are identical to the RPC: same fields per table.
+ */
+async function fetchViaScan(schoolId) {
     const [
         students,
         studentRequests,
@@ -144,15 +176,60 @@ const getSyncVersion = asyncHandler(async (req, res) => {
 
     const version = `${studentsVersion}:${assignmentsVersion}:${assessmentsVersion}:${assessmentMarksVersion}:${marksheetsVersion}`;
 
-    res.json({
+    return {
         version,
         studentsVersion,
         assignmentsVersion,
         assessmentsVersion,
         assessmentMarksVersion,
         marksheetsVersion,
+    };
+}
+
+async function loadPayload(schoolId) {
+    const hit = syncCache.get(schoolId);
+    if (hit && hit.expiry > Date.now()) return hit.payload;
+    if (syncInflight.has(schoolId)) return syncInflight.get(schoolId);
+
+    const promise = (async () => {
+        const payload = (await fetchViaRpc(schoolId)) || (await fetchViaScan(schoolId));
+        syncCache.set(schoolId, { payload, expiry: Date.now() + SYNC_CACHE_TTL_MS });
+        return payload;
+    })();
+    syncInflight.set(schoolId, promise);
+    try {
+        return await promise;
+    } finally {
+        syncInflight.delete(schoolId);
+    }
+}
+
+/**
+ * GET /api/sync/version
+ *
+ * Stateless, serverless-safe live-sync fingerprint derived directly from
+ * school tables so open web portals, installed PWAs, and Telegram Mini Apps
+ * detect roster, pending-request, staffing, and assessment changes
+ * regardless of which serverless instance handled the write.
+ *
+ * Egress note: never let this endpoint download full tables per poll.
+ * The RPC path (migration 036) keeps each poll at ~300 bytes; the scan
+ * fallback exists only for un-migrated environments/tests. Responses stay
+ * `no-store` (set globally in app.js) — the 15s server-side cache above
+ * is what coalesces polls, not client/CDN caching.
+ */
+const getSyncVersion = asyncHandler(async (req, res) => {
+    const payload = await loadPayload(req.user.school_id);
+    res.json({
+        ...payload,
         serverTime: new Date().toISOString(),
     });
 });
 
-module.exports = { getSyncVersion };
+/** Test helper: drop cached payloads so stubbed table mutations are seen. */
+function _clearSyncCacheForTests() {
+    syncCache.clear();
+    syncInflight.clear();
+}
+
+module.exports = { getSyncVersion, _clearSyncCacheForTests };

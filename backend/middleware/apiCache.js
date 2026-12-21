@@ -30,12 +30,15 @@ const CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 const MAX_ENTRIES = 500;
 
 // Never cache these paths (user-specific, session-bound, or write-heavy).
+// /api/sync/ has its own 15s single-flight cache in sync.controller.js —
+// the generic 10-min TTL here would delay cross-device live sync.
 const NO_CACHE_PATH_PREFIXES = [
     '/api/auth/',
     '/api/telegram',
     '/api/push/',
     '/api/files/',
     '/api/attendance/report',
+    '/api/sync/',
 ];
 
 // Write methods purge cache entries whose key starts with the given path.

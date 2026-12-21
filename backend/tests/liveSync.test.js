@@ -1,9 +1,10 @@
 const { test, describe, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { reset, rowsOf } = require('./helpers');
+const { reset, rowsOf, supabaseStub } = require('./helpers');
 const request = require('./request');
 const app = require('../app');
+const { _clearSyncCacheForTests } = require('../controllers/sync.controller');
 const { signToken } = require('../middleware/auth');
 
 const SCHOOL = '0a5eae91-5307-4125-b24f-876bb3f529b8';
@@ -37,7 +38,13 @@ const tables = () => ({
     marksheets: [],
 });
 
-beforeEach(() => reset(tables()));
+beforeEach(() => {
+    reset(tables());
+    // The endpoint caches payloads for 15s (poll coalescing); tests mutate
+    // stubbed tables between requests and must see those mutations.
+    _clearSyncCacheForTests();
+    delete supabaseStub._rpc.sync_version;
+});
 
 describe('GET /api/sync/version', () => {
     test('requires authentication and returns no-cache response headers', async () => {
@@ -66,6 +73,7 @@ describe('GET /api/sync/version', () => {
             roll_num: 2,
             is_active: true,
         });
+        _clearSyncCacheForTests(); // bypass the 15s poll-coalescing cache
         const rosterChanged = await request(app).get('/api/sync/version').auth(token);
         assert.notEqual(rosterChanged.body.studentsVersion, initial.body.studentsVersion);
         assert.notEqual(rosterChanged.body.version, initial.body.version);
@@ -77,6 +85,7 @@ describe('GET /api/sync/version', () => {
             teacher_id: ADMIN.id,
             academic_year_id: 'f1c9d3e2-4b7a-4c81-9d6e-5a2f8b3c1d40',
         });
+        _clearSyncCacheForTests();
         const assignmentChanged = await request(app).get('/api/sync/version').auth(token);
         assert.notEqual(assignmentChanged.body.assignmentsVersion, rosterChanged.body.assignmentsVersion);
         assert.notEqual(assignmentChanged.body.version, rosterChanged.body.version);
@@ -89,9 +98,44 @@ describe('GET /api/sync/version', () => {
             marks: 8,
             updated_at: '2026-10-28T10:00:00.000Z',
         });
+        _clearSyncCacheForTests();
         const marksChanged = await request(app).get('/api/sync/version').auth(token);
         assert.notEqual(marksChanged.body.assessmentMarksVersion, initial.body.assessmentMarksVersion);
         assert.notEqual(marksChanged.body.version, rosterChanged.body.version);
+    });
+
+    test('uses the sync_version RPC when available instead of scanning tables', async () => {
+        let rpcArgs = null;
+        supabaseStub._rpc.sync_version = async (args) => {
+            rpcArgs = args;
+            return {
+                data: [{
+                    students_version: 's-rpc',
+                    assignments_version: 'a-rpc',
+                    assessments_version: 'c-rpc',
+                    assessment_marks_version: 'm-rpc',
+                    marksheets_version: 'r-rpc',
+                    version: 's-rpc:a-rpc:c-rpc:m-rpc:r-rpc',
+                }],
+                error: null,
+            };
+        };
+
+        const res = await request(app).get('/api/sync/version').auth(token);
+        assert.equal(res.status, 200);
+        assert.deepEqual(rpcArgs, { p_school_id: SCHOOL });
+        assert.equal(res.body.studentsVersion, 's-rpc');
+        assert.equal(res.body.assignmentsVersion, 'a-rpc');
+        assert.equal(res.body.assessmentMarksVersion, 'm-rpc');
+        assert.equal(res.body.version, 's-rpc:a-rpc:c-rpc:m-rpc:r-rpc');
+    });
+
+    test('falls back to the table scan when the RPC is unavailable', async () => {
+        // Default stub behaviour: rpc resolves { data: null, error: null }.
+        const res = await request(app).get('/api/sync/version').auth(token);
+        assert.equal(res.status, 200);
+        assert.ok(res.body.version.includes(':'));
+        assert.ok(res.body.studentsVersion.includes('-'));
     });
 
     test('sync version is scoped to the authenticated school', async () => {

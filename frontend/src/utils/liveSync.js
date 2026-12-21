@@ -113,12 +113,18 @@ export async function pollSyncVersionOnce({ force = false, fetchImpl } = {}) {
 
     inFlight = (async () => {
         try {
+            // `cache: 'no-store'` stops the browser HTTP cache, but do NOT
+            // send `Cache-Control: no-cache` — that forced the backend to
+            // bypass its response cache on every 20s poll. The endpoint now
+            // computes fingerprints in Postgres (migration 036) and coalesces
+            // polls with a 15s server-side cache, so a normal request is ~300
+            // bytes of egress instead of re-downloading full tables.
             const response = await doFetch(`${BASE_URL}/api/sync/version`, {
                 method: 'GET',
+                cache: 'no-store',
                 headers: {
                     Authorization: `Bearer ${token}`,
                     Accept: 'application/json',
-                    'Cache-Control': 'no-cache',
                 },
             });
             if (!response || !response.ok) return null;
