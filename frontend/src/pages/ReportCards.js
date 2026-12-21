@@ -655,21 +655,13 @@ export default function ReportCards({ initialClass = null } = {}) {
     const isMainTeacher = user?.role === 'main_teacher';
     const canAccessSettlingIn = isAdmin || isMainTeacher;
     // The term report-card views (Summary / Print / BIS preview) are open to
-    // all teaching staff. Settling In stays admin + main-teacher on this page
-    // (subject teachers use Subject Home → Settling In for their assessments).
-    const canUseReportCard = ['admin', 'main_teacher', 'assistant_teacher', 'subject_teacher'].includes(user?.role);
+    // every signed-in staff member. Settling In stays admin + main-teacher
+    // on this page (subject teachers use Subject Home → Settling In for
+    // their own assessments).
     const [reportType, setReportType] = useState(null);
     // Main teachers land on Settling In (their workflow) but may switch;
     // everyone else lands on the Report Card.
     const activeReportType = reportType || (isMainTeacher ? 'settling-in' : 'report-card');
-
-    if (!canUseReportCard) {
-        return (
-            <Alert severity="info">
-                Report cards are available to teaching staff. Please ask your class teacher or the office if you need a copy.
-            </Alert>
-        );
-    }
 
     return (
         <>

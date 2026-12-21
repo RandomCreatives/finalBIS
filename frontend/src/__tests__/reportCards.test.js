@@ -195,12 +195,14 @@ describe('Report cards page', () => {
         expect(preview.textContent).not.toContain('sort words up to the third letter');
     });
 
-    test('non-teaching staff do not get the report-card views', () => {
+    test('non-teaching staff can also open the Report Card views', async () => {
         renderPage({ user: { id: 'u-nurse', name: 'Nurse', role: 'nurse' } });
 
-        expect(screen.getByText(/available to teaching staff/)).toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'Report Card' })).not.toBeInTheDocument();
-        expect(screen.queryByTestId('report-class-select')).not.toBeInTheDocument();
+        // Report Card is activated for every signed-in staff member;
+        // Settling In stays admin + main-teacher on this page.
+        expect(screen.getByRole('button', { name: 'Report Card' })).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.queryByRole('button', { name: 'Settling In Report' })).not.toBeInTheDocument();
+        expect(await screen.findByTestId('report-class-select')).toBeInTheDocument();
     });
 
     test('asks for a class, then shows the summary grid', async () => {

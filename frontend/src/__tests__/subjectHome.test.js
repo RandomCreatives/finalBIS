@@ -4,8 +4,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { ThemeProvider } from '../theme';
 import SubjectHome from '../pages/SubjectHome';
 import {
-    academicYearApi, assignmentApi, assessmentApi, authApi, classApi, planningApi, settlingInApi,
-    studentApi, termApi, timetableApi,
+    academicYearApi, assignmentApi, assessmentApi, authApi, classApi, marksheetApi, planningApi,
+    settlingInApi, studentApi, subjectApi, termApi, timetableApi,
 } from '../api/endpoints';
 
 jest.mock('../auth/AuthContext', () => ({
@@ -19,6 +19,8 @@ jest.mock('../api/endpoints', () => ({
     academicYearApi: { list: jest.fn() },
     assignmentApi: { subjects: jest.fn() },
     classApi: { list: jest.fn() },
+    marksheetApi: { list: jest.fn() },
+    subjectApi: { list: jest.fn() },
     assessmentApi: { list: jest.fn() },
     studentApi: { list: jest.fn() },
     settlingInApi: {
@@ -56,13 +58,15 @@ beforeEach(() => {
     planningApi.lessonPlans.mockResolvedValue([]);
     planningApi.overview.mockResolvedValue(null);
     authApi.me.mockRejectedValue(new Error('no session'));
+    subjectApi.list.mockResolvedValue([]);
+    marksheetApi.list.mockResolvedValue([]);
 });
 
 describe('SubjectHome — Planning & Calendar sections', () => {
     test('sidebar offers Planning and Calendar beside the existing sections', () => {
         renderHome();
         const nav = screen.getByTestId('side-nav');
-        ['Overview', 'My week', 'Planning', 'Calendar', 'My classes', 'Marks', 'Settling In'].forEach((label) => {
+        ['Overview', 'My week', 'Planning', 'Calendar', 'My classes', 'Marks', 'Report Cards', 'Settling In'].forEach((label) => {
             expect(within(nav).getByRole('button', { name: label })).toBeInTheDocument();
         });
         // Profile stays pinned to the bottom of the full-length sidebar
@@ -134,5 +138,12 @@ describe('SubjectHome — Planning & Calendar sections', () => {
         renderHome();
         fireEvent.click(within(screen.getByTestId('side-nav')).getByRole('button', { name: 'Calendar' }));
         expect(screen.getByText('Upcoming')).toBeInTheDocument();
+    });
+
+    test('Report Cards section opens the shared report-card views', async () => {
+        renderHome();
+        fireEvent.click(within(screen.getByTestId('side-nav')).getByRole('button', { name: 'Report Cards' }));
+        expect(await screen.findByTestId('report-class-select')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Report Card' })).toBeInTheDocument();
     });
 });

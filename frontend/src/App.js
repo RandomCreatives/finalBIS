@@ -119,7 +119,7 @@ export default function App() {
                             <Route
                                 path="report-cards"
                                 element={
-                                    <RequireAuth roles={['admin', 'main_teacher', 'assistant_teacher', 'subject_teacher']}>
+                                    <RequireAuth>
                                         <ReportCards />
                                     </RequireAuth>
                                 }
