@@ -14,6 +14,11 @@
  * Usage:
  *   node scripts/staffing/add-music-teacher-binyam.js --dry-run
  *   node scripts/staffing/add-music-teacher-binyam.js
+ *
+ * Executed live on 2026-12-21 as Supabase migration 037
+ * (supabase/migrations/037_binyam_music_teacher.sql), the atomic SQL
+ * equivalent of this script. This file remains the idempotent reference
+ * implementation; re-running it reports the seats already moved.
  */
 
 require('dotenv').config({ path: './.env' });

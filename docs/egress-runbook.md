@@ -91,9 +91,13 @@ verified identical failures with/without this branch via `git stash`).
 The sync suite (`tests/liveSync.test.js`, 5/5) and frontend
 liveSync/useLiveApi suites pass. Fixing the red suite is separate work.
 
-## Still pending (separate go-ahead needed)
+## Done since first writing
 
-- **Mr. Binyam (Music Teacher)**: script merged in PR #214
-  (`backend/scripts/staffing/add-music-teacher-binyam.js`), not executed.
-  Checked 2026-12-21: no `binyam` user exists yet in `public.users`.
-  Needs Supabase credentials (`backend/.env`) or an approved SQL run.
+- **Mr. Binyam (Music Teacher)**: executed 2026-12-21 as migration
+  `037_binyam_music_teacher` (SQL equivalent of the PR #214 script).
+  Account `binyam@bisnoc.local` (`subject_teacher`, active) now holds the
+  7 Music seats transferred from "Music Teacher 1" (Year 3 Blue/Yellow;
+  Year 4 Magenta/Orange/Red/Violet/Yellow), whose account was deactivated,
+  not deleted. Sena Elias Tasisa's 7 Music classes were not touched.
+  First password is the shared staff starter password — change on first
+  login under Settings.
