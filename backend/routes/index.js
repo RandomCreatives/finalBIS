@@ -25,6 +25,7 @@ const payments = require('../controllers/payment.controller');
 const attendance = require('../controllers/attendance.controller');
 const marksheets = require('../controllers/marksheet.controller');
 const settlingInReports = require('../controllers/settlingInReport.controller');
+const reportCards = require('../controllers/reportCard.controller');
 const assessments = require('../controllers/assessment.controller');
 const library = require('../controllers/library.controller');
 const clinic = require('../controllers/clinic.controller');
@@ -774,6 +775,37 @@ router.put(
         .withMessage('Main teacher ratings must be an object'),
     validate,
     settlingInReports.saveMainTeacherSection
+);
+
+// =============================================================================
+// REPORT CARD SECTIONS — saved BIS-preview criteria ratings (WT/WW/WA ticks,
+// effort, targets), following the Settling In section pattern. Teaching staff
+// open only their own classes; saves additionally require the caller to be
+// assigned to teach that subject in the class (admins may save any section).
+// =============================================================================
+router.get(
+    '/report-cards/sections',
+    authenticate,
+    query('classId').isUUID().withMessage('classId is required'),
+    query('termId').isUUID().withMessage('termId is required'),
+    validate,
+    reportCards.listSections
+);
+
+router.put(
+    '/report-cards/sections',
+    authenticate,
+    authorize(ROLES.ADMIN, ...TEACHER_ROLES),
+    body('classId').isUUID(),
+    body('studentId').isUUID(),
+    body('termId').isUUID(),
+    body('subjectName').isString().trim().notEmpty().withMessage('A subject is required'),
+    body('ratings').custom((value) => value && typeof value === 'object' && !Array.isArray(value))
+        .withMessage('Ratings must be an object'),
+    body('effort').optional({ values: 'falsy' }).isIn(['E', 'G', 'S', 'N'])
+        .withMessage('Effort must be E, G, S, or N'),
+    validate,
+    reportCards.saveSection
 );
 
 // =============================================================================

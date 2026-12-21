@@ -20,6 +20,7 @@ jest.mock('../api/endpoints', () => ({
     assignmentApi: { subjects: jest.fn() },
     classApi: { list: jest.fn() },
     marksheetApi: { list: jest.fn() },
+    reportCardApi: { sections: jest.fn(), saveSection: jest.fn() },
     subjectApi: { list: jest.fn() },
     assessmentApi: { list: jest.fn() },
     studentApi: { list: jest.fn() },
