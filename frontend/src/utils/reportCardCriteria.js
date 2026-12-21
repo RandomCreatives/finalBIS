@@ -10,10 +10,10 @@
  * student-specific and deliberately NOT included (teachers come from
  * class assignments, exam % from saved marksheets).
  *
- * Page layout follows both documents (identical structure): English
- * alone on page 1 (with the Work Habits & Social Skills table under it),
- * Mathematics + Science, Global Citizenship + Amharic + Art, then ICT +
- * Music + Physical Education + French. Neither document includes
+ * Page layout follows both documents (identical structure): Work Habits
+ * & Social Skills (P/G/S/N columns) above English on page 1, then
+ * Mathematics + Science, Global Citizenship + Art + Amharic, then ICT +
+ * French + Music + Physical Education. Neither document includes
  * History/Geography, so that page only renders when a student actually
  * has marks in one of those subjects (placeholder objectives until
  * criteria are supplied).
@@ -22,10 +22,16 @@
 export const REPORT_CARD_SUBJECT_PAGES = [
     { subjects: ['English'], workHabits: true },
     { subjects: ['Mathematics', 'Science'] },
-    { subjects: ['Global Citizenship', 'Amharic', 'Art'] },
-    { subjects: ['ICT', 'Music', 'Physical Education', 'French'] },
+    { subjects: ['Global Citizenship', 'Art', 'Amharic'] },
+    { subjects: ['ICT', 'French', 'Music', 'Physical Education'] },
     { subjects: ['History', 'Geography'], onlyWithMarks: true },
 ];
+
+/** Tick columns for subject sections. */
+export const REPORT_CARD_RATING_COLUMNS = ['WT', 'WW', 'WA'];
+
+/** Tick columns for Work Habits & Social Skills (Pleasing/Good/Satisfactory/Needs improvement). */
+export const REPORT_CARD_WORK_HABIT_RATING_COLUMNS = ['P', 'G', 'S', 'N'];
 
 const SUBJECT_ALIASES = {
     english: 'English',

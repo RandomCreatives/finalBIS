@@ -1,6 +1,9 @@
 import {
     REPORT_CARD_CRITERIA,
     REPORT_CARD_NO_EXAM_SUBJECTS,
+    REPORT_CARD_RATING_COLUMNS,
+    REPORT_CARD_SUBJECT_PAGES,
+    REPORT_CARD_WORK_HABIT_RATING_COLUMNS,
     canonicalReportCardSubject,
     reportCardCriteriaFor,
     reportCardEffortForPercentage,
@@ -200,6 +203,25 @@ describe('reportCardCriteria (Year 3 + Year 4 criteria documents)', () => {
         expect(reportCardHasExam('Mathematics')).toBe(true);
         expect(reportCardHasExam('French')).toBe(true);
         expect(reportCardHasExam('Work Habits & Social Skills')).toBe(true);
+    });
+
+    test('print pages follow the document order (Work Habits above English first)', () => {
+        expect(REPORT_CARD_SUBJECT_PAGES.slice(0, 4).map((page) => page.subjects)).toEqual([
+            ['English'],
+            ['Mathematics', 'Science'],
+            ['Global Citizenship', 'Art', 'Amharic'],
+            ['ICT', 'French', 'Music', 'Physical Education'],
+        ]);
+        expect(REPORT_CARD_SUBJECT_PAGES[0].workHabits).toBe(true);
+        expect(REPORT_CARD_SUBJECT_PAGES[4]).toMatchObject({
+            subjects: ['History', 'Geography'],
+            onlyWithMarks: true,
+        });
+    });
+
+    test('rating columns match the documents (WT/WW/WA subjects, P/G/S/N work habits)', () => {
+        expect(REPORT_CARD_RATING_COLUMNS).toEqual(['WT', 'WW', 'WA']);
+        expect(REPORT_CARD_WORK_HABIT_RATING_COLUMNS).toEqual(['P', 'G', 'S', 'N']);
     });
 
     test('canonicalReportCardSubject trims and passes unknown names through', () => {

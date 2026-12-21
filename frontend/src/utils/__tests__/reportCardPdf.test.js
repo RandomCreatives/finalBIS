@@ -66,27 +66,31 @@ describe('Report Card PDF exports', () => {
         JSZip.mockImplementation(() => zip);
     });
 
-    test('renders every report-card page into a portrait A4 PDF fitted to the page', async () => {
+    test('renders every report-card page into a portrait Letter PDF fitted to the page', async () => {
         const element = makeReportCard(2);
 
         await expect(createReportCardPdf(element)).resolves.toBe(pdfBlob);
 
-        expect(jsPDF).toHaveBeenCalledWith({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+        expect(jsPDF).toHaveBeenCalledWith({ unit: 'mm', format: 'letter', orientation: 'portrait' });
         expect(worker.set).toHaveBeenCalledWith(expect.objectContaining({
             margin: [10, 10, 10, 10],
-            jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+            jsPDF: { unit: 'mm', format: 'letter', orientation: 'portrait' },
             pagebreak: { mode: [] },
         }));
         expect(pdf.addPage).toHaveBeenCalledTimes(1);
-        expect(pdf.addPage).toHaveBeenCalledWith('a4', 'portrait');
+        expect(pdf.addPage).toHaveBeenCalledWith('letter', 'portrait');
         expect(pdf.addImage).toHaveBeenCalledTimes(2);
-        // 600x800 fits the 190mm content width (height ~253mm).
+        // 600x800 at the 195.9mm content width would be ~261mm tall, over the
+        // 259.4mm content height, so it is height-limited and centred.
+        const firstPageWidth = 259.4 / (800 / 600);
         expect(pdf.addImage).toHaveBeenNthCalledWith(
-            1, 'data:image/jpeg;base64,page', 'JPEG', 10, 10, 190, 190 * (800 / 600),
+            1, 'data:image/jpeg;base64,page', 'JPEG',
+            10 + (195.9 - firstPageWidth) / 2, 10, firstPageWidth, 259.4,
         );
-        // 600x1200 is height-limited to 277mm and centred horizontally.
+        // 600x1200 is height-limited to 259.4mm and centred horizontally.
         expect(pdf.addImage).toHaveBeenNthCalledWith(
-            2, 'data:image/jpeg;base64,page', 'JPEG', 35.75, 10, 138.5, 277,
+            2, 'data:image/jpeg;base64,page', 'JPEG',
+            10 + (195.9 - 259.4 / 2) / 2, 10, 259.4 / 2, 259.4,
         );
         expect(pdf.output).toHaveBeenCalledWith('blob');
     });

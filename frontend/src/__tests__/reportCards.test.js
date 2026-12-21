@@ -327,9 +327,23 @@ describe('Report cards page', () => {
 
         const preview = await screen.findByTestId('bis-report-preview');
         await waitFor(() => expect(preview.textContent).toContain('✓'));
-        expect(preview.textContent).toContain('Effort: G — Good');
+        expect(preview.textContent).toContain('Effort: G');
+        expect(preview.textContent).toContain('Exam: 40 %');
         expect(preview.textContent).toContain('Targets: Read at home every day.');
-        expect(preview.textContent).toContain('Saved ratings: 2 of 6');
+
+        // Document layout: student's-name header and school script footer on
+        // every page, Work Habits (P/G/S/N) above English, no summary cover.
+        expect(preview.textContent).toMatch(/Student’s Name:\s*Bethlehem Adera/);
+        expect(preview.textContent).toContain('British International School, Addis Ababa');
+        expect(preview.textContent).toContain('Rating scale:');
+        expect(preview.textContent).toContain('Pleasing (P)');
+        expect(preview.textContent).toContain('Days absent');
+        expect(preview.textContent).toContain('Days late');
+        expect(preview.textContent).not.toContain('TERM 1 REPORT CARD');
+        const workHabitsAt = preview.textContent.indexOf('WORK HABITS AND SOCIAL SKILLS');
+        expect(workHabitsAt).toBeGreaterThan(-1);
+        expect(workHabitsAt).toBeLessThan(preview.textContent.indexOf('Mathematics'));
+        expect(workHabitsAt).toBeLessThan(preview.textContent.indexOf('English'));
 
         // The Assess workspace pre-fills from the same saved ticks.
         fireEvent.click(within(screen.getByTestId('bis-mode-toggle')).getByText('Assess'));
@@ -392,6 +406,32 @@ describe('Report cards page', () => {
         // Back in Preview / print the saved tick shows as ✓.
         fireEvent.click(within(screen.getByTestId('bis-mode-toggle')).getByText('Preview / print'));
         await waitFor(() => expect(screen.getByTestId('bis-report-preview').textContent).toContain('✓'));
+    });
+
+    test('work habits ticks use the P/G/S/N scale in the assessor', async () => {
+        renderPage();
+
+        fireEvent.mouseDown(within(screen.getByTestId('report-class-select')).getByRole('combobox'));
+        fireEvent.click(await screen.findByRole('option', { name: 'Year 3 - Blue' }));
+        await screen.findByTestId('report-summary-grid');
+
+        fireEvent.click(within(screen.getByTestId('report-view-toggle')).getByText('BIS preview'));
+        fireEvent.click(within(screen.getByTestId('bis-mode-toggle')).getByText('Assess'));
+        fireEvent.click(within(screen.getByTestId('report-card-assess-subject-select'))
+            .getByRole('button', { name: 'Work Habits & Social Skills' }));
+
+        const editor = within(await screen.findByTestId('criteria-editor-work_habits'));
+        // No WT/WW/WA buttons on the work-habits scale; Pleasing (P) is there.
+        expect(editor.queryByTestId('report-card-rating-y3-work_habits-01-WW')).not.toBeInTheDocument();
+        const pleasing = editor.getByTestId('report-card-rating-y3-work_habits-01-P');
+        fireEvent.click(pleasing);
+        expect(pleasing).toHaveAttribute('aria-pressed', 'true');
+
+        fireEvent.click(screen.getByTestId('save-criteria-work_habits'));
+        await waitFor(() => expect(reportCardApi.saveSection).toHaveBeenCalledWith(expect.objectContaining({
+            subjectName: 'Work Habits & Social Skills',
+            ratings: expect.objectContaining({ 'y3-work_habits-01': 'P' }),
+        })));
     });
 
     test('non-teaching staff get a read-only tick panel', async () => {
@@ -467,12 +507,12 @@ describe('Report cards page', () => {
         fireEvent.click(within(screen.getByTestId('report-view-toggle')).getByText('BIS preview'));
 
         const preview = await screen.findByTestId('bis-report-preview');
-        // English 40% -> auto effort N (below-60 band), exam shown as 40%.
-        expect(preview.textContent).toContain('Effort: N — Needs Improvement');
-        expect(preview.textContent).toContain('Exam: 40%');
+        // English 40% -> auto effort N (below-60 band), exam shown as 40 %.
+        expect(preview.textContent).toContain('Effort: N');
+        expect(preview.textContent).toContain('Exam: 40 %');
         // Art: Exam N/A and no auto E from its 90% mark.
         expect(preview.textContent).toContain('Exam: N/A');
-        expect(preview.textContent).not.toContain('Exam: 90%');
-        expect(preview.textContent).not.toContain('Effort: E — Excellent');
+        expect(preview.textContent).not.toContain('Exam: 90 %');
+        expect(preview.textContent).not.toContain('Effort: E');
     });
 });

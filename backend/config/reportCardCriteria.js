@@ -596,6 +596,9 @@ const TEMPLATES = {
 };
 
 const RATING_ORDER = ['WT', 'WW', 'WA'];
+// Work Habits & Social Skills ticks Pleasing/Good/Satisfactory/Needs
+// improvement (P/G/S/N) in the criteria documents, not WT/WW/WA.
+const WORK_HABIT_RATING_ORDER = ['P', 'G', 'S', 'N'];
 const EFFORT_VALUES = ['E', 'G', 'S', 'N'];
 
 const SUBJECT_ALIASES = {
@@ -650,5 +653,6 @@ module.exports = {
     getReportCardWorkHabits,
     canonicalReportCardSubject,
     RATING_ORDER,
+    WORK_HABIT_RATING_ORDER,
     EFFORT_VALUES,
 };

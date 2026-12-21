@@ -19,6 +19,7 @@ import DataState from '../components/DataState';
 import { buildReportCards } from '../utils/reportCards';
 import {
     REPORT_CARD_SUBJECT_PAGES,
+    REPORT_CARD_WORK_HABIT_RATING_COLUMNS,
     canonicalReportCardSubject,
     reportCardCriteriaFor,
     reportCardEffortForPercentage,
@@ -150,85 +151,12 @@ function ReportSheet({ card, className, termName, yearName }) {
     );
 }
 
-const formatReportDate = (value) => {
-    if (!value) return '—';
-    if (!/^\d{4}-\d{2}-\d{2}/.test(String(value))) return value;
-    return formatDay(value, { day: 'numeric', month: 'long', year: 'numeric' });
-};
-
 const monthYearFromTerm = (term) => {
     if (!term?.endsOn) return '—';
     return /^\d{4}-\d{2}-\d{2}/.test(String(term.endsOn))
         ? formatDay(term.endsOn, { month: 'long', year: 'numeric' })
         : '—';
 };
-
-function BISSummaryPage({ student, className, termName, term, homeroomTeacher, yearName, pdfMode = false }) {
-    const font = { fontFamily: '"Times New Roman", Georgia, serif' };
-    return (
-        <Box
-            className="report-card-pdf-page"
-            sx={{
-                bgcolor: '#fff', color: '#0f172a', border: '2px solid #1e3a8a',
-                p: { xs: 1, sm: 2 }, mb: pdfMode ? 0 : 2,
-                width: pdfMode ? '190mm' : '100%', maxWidth: pdfMode ? '190mm' : '100%',
-                minHeight: pdfMode ? '277mm' : { sm: 680 },
-                pageBreakAfter: 'always', ...font,
-            }}
-        >
-            <Box component="img" src="/bis-logo.png" alt="British International School Addis Ababa logo"
-                sx={{ display: 'block', width: { xs: '75%', sm: 360 }, height: 'auto', mx: 'auto', mb: 1 }} />
-            <Typography align="center" sx={{ fontWeight: 800, fontSize: 14, ...font }}>Gerji Campus</Typography>
-            <Typography align="center" sx={{ fontSize: 13, mt: 0.25, ...font }}>{monthYearFromTerm(term)}</Typography>
-            <Typography align="center" sx={{ fontWeight: 900, fontSize: 20, mt: 0.25, mb: 1, ...font }}>
-                {termName} Report
-            </Typography>
-
-            <Table size="small" sx={{ width: '100%', mb: 1, '& td': { border: '1px solid #94a3b8', py: 0.75, fontFamily: 'inherit' } }}>
-                <TableBody>
-                    <TableRow>
-                        <TableCell><b>Student's Name:</b> {student.name}</TableCell>
-                        <TableCell><b>Gender:</b> {student.gender ? `${student.gender.charAt(0).toUpperCase()}${student.gender.slice(1)}` : '—'}</TableCell>
-                    </TableRow>
-                    <TableRow>
-                        <TableCell><b>Grade:</b> {className || '—'}</TableCell>
-                        <TableCell><b>Date of Birth:</b> {formatReportDate(student.dateOfBirth)}</TableCell>
-                    </TableRow>
-                </TableBody>
-            </Table>
-
-            <Typography sx={{ fontWeight: 900, fontSize: 15, mb: 0.5, ...font }}>Letter Grade Work Habits</Typography>
-            <Table size="small" sx={{ width: '100%', mb: 1, '& th, & td': { border: '1px solid #cbd5e1', py: 0.6, fontFamily: 'inherit', fontSize: 11 } }}>
-                <TableHead><TableRow><TableCell sx={{ fontWeight: 800 }}>Grade</TableCell><TableCell sx={{ fontWeight: 800 }}>Meaning</TableCell></TableRow></TableHead>
-                <TableBody>
-                    <TableRow><TableCell><b>E — Excellent</b></TableCell><TableCell>The student has demonstrated the required knowledge and skills with a high degree of effectiveness. Achievement surpasses the standard.</TableCell></TableRow>
-                    <TableRow><TableCell><b>G — Good</b></TableCell><TableCell>The student has demonstrated the required knowledge and skills with considerable effectiveness. Achievement meets the standard.</TableCell></TableRow>
-                    <TableRow><TableCell><b>S — Satisfactory</b></TableCell><TableCell>The student has demonstrated the required knowledge and skills with some effectiveness. Achievement approaches the standard.</TableCell></TableRow>
-                    <TableRow><TableCell><b>N — Needs Improvement</b></TableCell><TableCell>The student has demonstrated the required knowledge and skills with limited effectiveness. Achievement falls below the standard.</TableCell></TableRow>
-                </TableBody>
-            </Table>
-
-            <Typography sx={{ fontWeight: 900, fontSize: 15, mb: 0.5, ...font }}>Curriculum Attainment</Typography>
-            <Table size="small" sx={{ width: '100%', mb: 1.5, '& th, & td': { border: '1px solid #cbd5e1', py: 0.6, fontFamily: 'inherit', fontSize: 11 } }}>
-                <TableBody>
-                    <TableRow><TableCell sx={{ width: 70, fontWeight: 900 }}>WT</TableCell><TableCell>Working Towards — the expected level for the grade.</TableCell></TableRow>
-                    <TableRow><TableCell sx={{ fontWeight: 900 }}>WW</TableCell><TableCell>Working Within — the expected level for the grade.</TableCell></TableRow>
-                    <TableRow><TableCell sx={{ fontWeight: 900 }}>WA</TableCell><TableCell>Working Above — the expected level for the grade.</TableCell></TableRow>
-                </TableBody>
-            </Table>
-
-            <Stack spacing={1} sx={{ fontSize: 12, ...font }}>
-                <Typography sx={{ fontFamily: 'inherit' }}>Homeroom Teacher: <b>{homeroomTeacher || '—'}</b> &nbsp;&nbsp; Signature: __________________________</Typography>
-                <Typography sx={{ fontFamily: 'inherit' }}>Principal: <b>Leulseged W/Tensay</b> &nbsp;&nbsp; Signature: __________________________</Typography>
-            </Stack>
-            <Divider sx={{ borderColor: '#1e3a8a', mt: 1, mb: 0.5 }} />
-            <Typography align="center" sx={{ fontSize: 10, lineHeight: 1.35, ...font }}>
-                British International School P.L.C · Sherif Building · Bole Ring Road · P.O. Box 5583 · Addis Ababa, Ethiopia<br />
-                Telephone: 0116-630707 Bole Campus · 0116-298601 Gerji Campus · Fax: 0116-614098
-            </Typography>
-        </Box>
-    );
-}
 
 // Shown only for subjects/year levels with no criteria configured yet
 // (e.g. Year 4 until its criteria document is added).
@@ -243,6 +171,10 @@ const RATING_LABELS = {
     WT: 'Working Towards',
     WW: 'Working Within',
     WA: 'Working Above',
+    P: 'Pleasing',
+    G: 'Good',
+    S: 'Satisfactory',
+    N: 'Needs improvement',
 };
 const EFFORT_LABELS = {
     E: 'E — Excellent',
@@ -255,58 +187,25 @@ const EFFORT_VALUES = Object.keys(EFFORT_LABELS);
 // Table structure adopted from the criteria documents (and the Settling In
 // print tables): grey header row, objective column 70%, one 10% column per
 // tick (WT / WW / WA), solid borders, Times New Roman.
-const BIS_TABLE_SX = {
+const BIS_FONT = { fontFamily: '"Times New Roman", Georgia, serif' };
+
+// Table structure follows the Year 3 / Year 4 criteria documents: one
+// bordered table per subject with a grey title row (subject name plus the
+// WT/WW/WA tick columns), Effort/Exam rows inside the table, an optional
+// Targets row, and a Teacher row. Work Habits uses P/G/S/N columns with
+// Days absent / Days late rows, exactly as in the documents.
+const DOCUMENT_TABLE_SX = {
     tableLayout: 'fixed',
     borderCollapse: 'collapse',
     width: '100%',
     '& th, & td': {
-        border: '1px solid #333', py: 0.6, px: 1, fontFamily: 'inherit',
-        fontSize: 12, lineHeight: 1.4,
+        border: '1px solid #000', py: 0.32, px: 0.9, fontFamily: 'inherit',
+        fontSize: '11pt', lineHeight: 1.22, color: '#000',
     },
-    '& th:first-of-type, & td:first-of-type': { width: '70%' },
-    '& th:not(:first-of-type), & td:not(:first-of-type)': { width: '10%', textAlign: 'center' },
 };
-
-const BIS_FONT = { fontFamily: '"Times New Roman", Georgia, serif' };
-
-function PreviewRatingsTable({ firstColumnLabel, entries, section }) {
-    const criteria = section?.criteriaSnapshot?.length ? section.criteriaSnapshot : entries;
-    const ratings = section?.ratings || {};
-    const hasCriteria = criteria?.length > 0;
-    const rows = hasCriteria
-        ? criteria.map((criterion) => ({ key: criterion.id, text: criterion.text, id: criterion.id }))
-        : PREVIEW_OBJECTIVES.map((text, index) => ({ key: `placeholder-${index}`, text, id: null }));
-    return (
-        <Table size="small" sx={BIS_TABLE_SX}>
-            <TableHead>
-                <TableRow sx={{ bgcolor: '#e8e8e8' }}>
-                    <TableCell sx={{ fontWeight: 900 }}>{firstColumnLabel}</TableCell>
-                    {RATING_COLUMNS.map((code) => (
-                        <TableCell key={code} sx={{ fontWeight: 900 }}>{code}</TableCell>
-                    ))}
-                </TableRow>
-            </TableHead>
-            <TableBody>
-                {rows.map((row) => (
-                    <TableRow key={row.key}>
-                        <TableCell>{row.text}</TableCell>
-                        {RATING_COLUMNS.map((code) => (
-                            <TableCell key={code}>
-                                {section && row.id
-                                    ? (ratings[row.id] === code ? '✓' : '')
-                                    : '□'}
-                            </TableCell>
-                        ))}
-                    </TableRow>
-                ))}
-            </TableBody>
-        </Table>
-    );
-}
 
 function PreviewSubject({ name, entries = [], section = null, teacherName, row }) {
     const criteria = section?.criteriaSnapshot?.length ? section.criteriaSnapshot : entries;
-    const ratedCount = criteria.filter((c) => RATING_COLUMNS.includes(section?.ratings?.[c.id])).length;
     // Exam subjects auto-derive their effort from the exam percentage bands
     // (86-100 E, 76-85 G, 60-75 S, <60 N) when no saved effort exists. Art,
     // Music, Physical Education and ICT have no exam: Exam shows N/A and
@@ -315,23 +214,50 @@ function PreviewSubject({ name, entries = [], section = null, teacherName, row }
     const examPercentage = hasExam ? (row?.percentage ?? null) : null;
     const autoEffort = reportCardEffortForPercentage(examPercentage);
     const displayedEffort = section?.effort || autoEffort;
+    const ratings = section?.ratings || {};
+    const rows = criteria.length
+        ? criteria.map((criterion) => ({ key: criterion.id, text: criterion.text, id: criterion.id }))
+        : PREVIEW_OBJECTIVES.map((text, index) => ({ key: `placeholder-${index}`, text, id: null }));
     return (
-        <Box sx={{ border: '1px solid #94a3b8', mb: 1, p: 1.25, ...BIS_FONT }}>
-            <Stack direction="row" justifyContent="space-between" alignItems="baseline" sx={{ mb: 0.5 }}>
-                <Typography sx={{ fontWeight: 900, fontFamily: 'inherit', fontSize: 15 }}>{name}</Typography>
-                <Typography sx={{ fontSize: 11, color: '#475569', fontFamily: 'inherit' }}>
-                    Teacher: {teacherName || 'To be assigned'}
-                </Typography>
-            </Stack>
-            <PreviewRatingsTable firstColumnLabel="Learning objective" entries={entries} section={section} />
-            <Stack direction="row" spacing={1.5} flexWrap="wrap" sx={{ mt: 0.5, fontSize: 11, color: '#475569' }}>
-                <span>Effort: {displayedEffort ? EFFORT_LABELS[displayedEffort] || displayedEffort : '—'}</span>
-                <span>Exam: {examPercentage == null ? 'N/A' : `${examPercentage}%`}</span>
-                <span>Targets: {section?.targets || 'To be defined'}</span>
-                {section && criteria.length > 0 && (
-                    <span>Saved ratings: {ratedCount} of {criteria.length}</span>
-                )}
-            </Stack>
+        <Box sx={{ mb: 2 }}>
+            <Table size="small" sx={DOCUMENT_TABLE_SX}>
+                <TableBody>
+                    <TableRow>
+                        <TableCell sx={{ width: '82%', bgcolor: '#bdbdbd', fontWeight: 900, fontSize: '13pt' }}>
+                            {name}
+                        </TableCell>
+                        {RATING_COLUMNS.map((code) => (
+                            <TableCell key={code} align="center" sx={{ width: '6%', fontWeight: 900 }}>
+                                {code}
+                            </TableCell>
+                        ))}
+                    </TableRow>
+                    {rows.map((entry) => (
+                        <TableRow key={entry.key}>
+                            <TableCell>{entry.text}</TableCell>
+                            {RATING_COLUMNS.map((code) => (
+                                <TableCell key={code} align="center">
+                                    {section && entry.id && ratings[entry.id] === code ? '✓' : ''}
+                                </TableCell>
+                            ))}
+                        </TableRow>
+                    ))}
+                    <TableRow>
+                        <TableCell><b>Effort:</b>{displayedEffort ? ` ${displayedEffort}` : ''}</TableCell>
+                        <TableCell colSpan={3}>
+                            <b>Exam: {examPercentage == null ? 'N/A' : `${examPercentage} %`}</b>
+                        </TableCell>
+                    </TableRow>
+                    {section?.targets ? (
+                        <TableRow>
+                            <TableCell colSpan={4}><b>Targets: {section.targets}</b></TableCell>
+                        </TableRow>
+                    ) : null}
+                    <TableRow>
+                        <TableCell colSpan={4}><b>Teacher: {teacherName || 'To be assigned'}</b></TableCell>
+                    </TableRow>
+                </TableBody>
+            </Table>
         </Box>
     );
 }
@@ -339,19 +265,52 @@ function PreviewSubject({ name, entries = [], section = null, teacherName, row }
 function PreviewWorkHabits({ entries = [], section = null, teacherName }) {
     if (!entries?.length && !section?.criteriaSnapshot?.length) return null;
     const criteria = section?.criteriaSnapshot?.length ? section.criteriaSnapshot : entries;
-    const ratedCount = criteria.filter((c) => RATING_COLUMNS.includes(section?.ratings?.[c.id])).length;
+    const ratings = section?.ratings || {};
     return (
-        <Box sx={{ border: '1px solid #94a3b8', mb: 1, p: 1.25, ...BIS_FONT }}>
-            <Typography sx={{ fontWeight: 900, fontFamily: 'inherit', fontSize: 13, mb: 0.5 }}>
-                WORK HABITS AND SOCIAL SKILLS
-            </Typography>
-            <PreviewRatingsTable firstColumnLabel="Work habit" entries={entries} section={section} />
-            <Stack direction="row" spacing={1.5} flexWrap="wrap" sx={{ mt: 0.5, fontSize: 11, color: '#475569' }}>
-                {section && criteria.length > 0 && (
-                    <span>Saved ratings: {ratedCount} of {criteria.length}</span>
-                )}
-                {teacherName && <span>Teacher: {teacherName}</span>}
-            </Stack>
+        <Box sx={{ mb: 2 }}>
+            <Table size="small" sx={DOCUMENT_TABLE_SX}>
+                <TableBody>
+                    <TableRow>
+                        <TableCell sx={{ width: '76%', bgcolor: '#d9d9d9' }}>
+                            <Typography sx={{ fontWeight: 900, fontSize: '10pt', letterSpacing: 0.4, fontFamily: 'inherit' }}>
+                                WORK HABITS AND SOCIAL SKILLS
+                            </Typography>
+                            <Typography sx={{ fontSize: '7.5pt', mt: 0.25, fontFamily: 'inherit' }}>
+                                {'Rating scale:  Pleasing (P)    Good (G)    Satisfactory (S)    Needs improvement (N)'}
+                            </Typography>
+                        </TableCell>
+                        {REPORT_CARD_WORK_HABIT_RATING_COLUMNS.map((code) => (
+                            <TableCell
+                                key={code} align="center"
+                                sx={{ width: '6%', bgcolor: '#d9d9d9', fontWeight: 900 }}
+                            >
+                                {code}
+                            </TableCell>
+                        ))}
+                    </TableRow>
+                    {['Days absent', 'Days late'].map((label) => (
+                        <TableRow key={label}>
+                            <TableCell />
+                            <TableCell colSpan={2} />
+                            <TableCell align="right" sx={{ fontWeight: 700, fontSize: '9pt' }}>{label}</TableCell>
+                            <TableCell />
+                        </TableRow>
+                    ))}
+                    {criteria.map((item) => (
+                        <TableRow key={item.id}>
+                            <TableCell>{item.text}</TableCell>
+                            {REPORT_CARD_WORK_HABIT_RATING_COLUMNS.map((code) => (
+                                <TableCell key={code} align="center">
+                                    {ratings[item.id] === code ? '✓' : ''}
+                                </TableCell>
+                            ))}
+                        </TableRow>
+                    ))}
+                    <TableRow>
+                        <TableCell colSpan={5}><b>Teacher: {teacherName || 'To be assigned'}</b></TableCell>
+                    </TableRow>
+                </TableBody>
+            </Table>
         </Box>
     );
 }
@@ -368,6 +327,9 @@ function CriteriaAssessSection({
     saving, status, sectionsLoadError, hasExam = true, examPercentage = null, autoEffort = null,
     onSelectSubject, onRating, onEffort, onTargets, onSave, onReset,
 }) {
+    const ratingColumns = descriptor.key === 'work_habits'
+        ? REPORT_CARD_WORK_HABIT_RATING_COLUMNS
+        : RATING_COLUMNS;
     const ratedCount = descriptor.entries.filter((e) => draft.ratings[e.id]).length;
     const complete = ratedCount === descriptor.entries.length;
     return (
@@ -425,7 +387,7 @@ function CriteriaAssessSection({
                             <TableCell sx={{ fontWeight: 800, minWidth: 300 }}>
                                 {descriptor.key === 'work_habits' ? 'Work habit' : 'Learning objective'}
                             </TableCell>
-                            {RATING_COLUMNS.map((code) => (
+                            {ratingColumns.map((code) => (
                                 <TableCell key={code} align="center" sx={{ fontWeight: 800, minWidth: 145 }}>
                                     <Tooltip title={RATING_LABELS[code]}><span>{code}</span></Tooltip>
                                 </TableCell>
@@ -440,7 +402,7 @@ function CriteriaAssessSection({
                                         {index + 1}. {entry.text}
                                     </Typography>
                                 </TableCell>
-                                {RATING_COLUMNS.map((code) => (
+                                {ratingColumns.map((code) => (
                                     <TableCell key={code} align="center">
                                         <Button
                                             size="small"
@@ -540,7 +502,10 @@ function CriteriaClassProgress({
             && Number.isFinite(Number(section.ratedCount))) {
             return Number(section.ratedCount);
         }
-        return descriptor.entries.filter((e) => RATING_COLUMNS.includes(section.ratings?.[e.id])).length;
+        const columns = descriptor.key === 'work_habits'
+            ? REPORT_CARD_WORK_HABIT_RATING_COLUMNS
+            : RATING_COLUMNS;
+        return descriptor.entries.filter((e) => columns.includes(section.ratings?.[e.id])).length;
     };
     return (
         <Card sx={{ p: 1.5, overflowX: 'auto' }}>
@@ -601,44 +566,6 @@ function CriteriaClassProgress({
     );
 }
 
-function BISPreviewPage({ pageNumber, totalPages, title, children, student, className, termName, yearName, pdfMode = false }) {
-    const font = { fontFamily: '"Times New Roman", Georgia, serif' };
-    return (
-        <Box
-            className="report-card-pdf-page"
-            sx={{
-                bgcolor: '#fff', color: '#0f172a', border: '2px solid #1e3a8a',
-                p: { xs: 1, sm: 2 }, mb: pdfMode ? 0 : 2,
-                width: pdfMode ? '190mm' : '100%', maxWidth: pdfMode ? '190mm' : '100%',
-                minHeight: pdfMode ? '277mm' : { sm: 680 },
-                pageBreakAfter: 'always', ...font,
-            }}
-        >
-            <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 0.5 }}>
-                <Box sx={{ width: 40, height: 40, bgcolor: '#1e3a8a', color: '#fff', display: 'grid', placeItems: 'center', fontWeight: 900, fontSize: 18 }}>
-                    B
-                </Box>
-                <Box sx={{ flexGrow: 1 }}>
-                    <Typography sx={{ fontWeight: 900, fontSize: 18, lineHeight: 1.1, ...font }}>British International School</Typography>
-                    <Typography sx={{ fontSize: 11, color: '#475569', ...font }}>Gerji Primary 2</Typography>
-                </Box>
-                <Box sx={{ textAlign: 'right' }}>
-                    <Typography sx={{ fontWeight: 900, fontSize: 13, ...font }}>{termName?.toUpperCase()} REPORT CARD</Typography>
-                    <Typography sx={{ fontSize: 11, color: '#475569', ...font }}>Page {pageNumber} of {totalPages} · {yearName}</Typography>
-                </Box>
-            </Stack>
-            <Divider sx={{ borderColor: '#1e3a8a', mb: 1 }} />
-            <Stack direction="row" spacing={1.5} flexWrap="wrap" sx={{ mb: 1, ...font }}>
-                <Typography sx={{ fontFamily: 'inherit', fontSize: 12 }}><b>Student:</b> {student.name}</Typography>
-                <Typography sx={{ fontFamily: 'inherit', fontSize: 12 }}><b>Class:</b> {className}</Typography>
-                <Typography sx={{ fontFamily: 'inherit', fontSize: 12 }}><b>Roll:</b> {student.rollNum || '—'}</Typography>
-            </Stack>
-            <Typography sx={{ fontWeight: 900, fontSize: 15, mb: 0.5, ...font }}>{title}</Typography>
-            {children}
-        </Box>
-    );
-}
-
 function reportCardDescriptors(yearLevel, teacherBySubject = {}, homeroomTeacher = '') {
     const workHabitEntries = reportCardWorkHabitCriteriaFor(yearLevel);
     return [
@@ -658,11 +585,66 @@ function reportCardDescriptors(yearLevel, teacherBySubject = {}, homeroomTeacher
 }
 
 /*
- * The printable BIS sheets for one student (summary page + subject pages).
- * Rendered in three places, like Settling In: the on-screen preview, the
- * hidden browser-print area, and the hidden PDF export area (pdfMode fixes
- * each sheet to an A4 portrait page).
+ * The printable report sheets, matching the filled Year 3 / Year 4
+ * criteria documents ("year 3 criteria and table structure.pdf"):
+ * US Letter portrait pages, a "Student's Name: <name>" header with the
+ * report month at the right on every page, subject tables in document
+ * order (Work Habits first, above English), and the school script footer
+ * at the bottom right. Rendered in three places: the on-screen preview,
+ * the hidden browser-print area and the hidden PDF export area (pdfMode
+ * fixes each sheet to a Letter portrait page).
  */
+function BISReportPage({
+    student, monthYear, totalPages, pageNumber, pdfMode = false, children,
+}) {
+    return (
+        <Box
+            className={pdfMode ? 'report-card-pdf-page' : undefined}
+            sx={{
+                ...(pdfMode
+                    ? { width: '215.9mm', height: '279.4mm', overflow: 'hidden', position: 'relative' }
+                    : {
+                        width: '100%', maxWidth: '215.9mm', minHeight: '279.4mm',
+                        boxShadow: '0 1px 6px rgba(15,23,42,0.18)', position: 'relative', bgcolor: '#fff',
+                    }),
+                ...BIS_FONT,
+                p: pdfMode ? '12.7mm 12.7mm 14mm' : '48px 48px 64px',
+                boxSizing: 'border-box',
+            }}
+        >
+            <Stack direction="row" justifyContent="space-between" alignItems="flex-start" sx={{ mb: 2.5 }}>
+                <Typography sx={{ fontSize: '13pt', fontFamily: 'inherit' }}>
+                    <Box component="span" sx={{ fontWeight: 900 }}>Student’s Name:</Box>
+                    {' '}
+                    <Box component="span" sx={{ fontFamily: 'Georgia, "Times New Roman", serif' }}>
+                        {student?.name || ''}
+                    </Box>
+                </Typography>
+                <Typography sx={{ fontSize: '11pt', fontFamily: 'inherit' }}>{monthYear}</Typography>
+            </Stack>
+            {children}
+            <Typography
+                sx={{
+                    position: 'absolute', right: pdfMode ? '12.7mm' : '48px', bottom: pdfMode ? '8mm' : '18px',
+                    fontFamily: '"Brush Script MT", "Segoe Script", cursive', fontSize: '14pt', color: '#000',
+                }}
+            >
+                British International School, Addis Ababa
+            </Typography>
+            {totalPages > 1 && (
+                <Typography
+                    sx={{
+                        position: 'absolute', left: pdfMode ? '12.7mm' : '48px',
+                        bottom: pdfMode ? '8mm' : '18px', fontSize: '9pt', color: '#000', fontFamily: 'inherit',
+                    }}
+                >
+                    {pageNumber}
+                </Typography>
+            )}
+        </Box>
+    );
+}
+
 function BISReportPages({
     card, className, termName, term, yearName, homeroomTeacher,
     yearLevel, teacherBySubject = {}, taughtSubjects = [],
@@ -689,36 +671,33 @@ function BISReportPages({
         }))
         .filter((page) => page.subjects.length > 0);
     const workHabitEntries = reportCardWorkHabitCriteriaFor(yearLevel);
-    const totalPages = pageGroups.length + 1;
+    const totalPages = pageGroups.length || 1;
+    const monthYear = monthYearFromTerm({ termName, term, yearName });
 
     return (
         <>
-            <BISSummaryPage
-                student={card.student}
-                className={className}
-                termName={termName}
-                term={term}
-                yearName={yearName}
-                homeroomTeacher={homeroomTeacher}
-                pdfMode={pdfMode}
-            />
             {pageGroups.length === 0 ? (
-                <BISPreviewPage
-                    pageNumber={2} totalPages={2} title="Subjects"
-                    student={card.student} className={className} termName={termName} yearName={yearName}
-                    pdfMode={pdfMode}
+                <BISReportPage
+                    student={card.student} monthYear={monthYear}
+                    pageNumber={1} totalPages={totalPages} pdfMode={pdfMode}
                 >
                     <Typography sx={{ color: '#64748b', fontFamily: 'inherit' }}>
                         Subject sections will appear here when subjects or criteria are configured for this class.
                     </Typography>
-                </BISPreviewPage>
+                </BISReportPage>
             ) : pageGroups.map((page, index) => (
-                <BISPreviewPage
+                <BISReportPage
                     key={page.subjects.join('-')}
-                    pageNumber={index + 2} totalPages={totalPages} title={page.subjects.join(' and ')}
-                    student={card.student} className={className} termName={termName} yearName={yearName}
-                    pdfMode={pdfMode}
+                    student={card.student} monthYear={monthYear}
+                    pageNumber={index + 1} totalPages={totalPages} pdfMode={pdfMode}
                 >
+                    {page.workHabits && (
+                        <PreviewWorkHabits
+                            entries={workHabitEntries}
+                            section={sectionsByKey.get('work_habits') || null}
+                            teacherName={homeroomTeacher}
+                        />
+                    )}
                     {page.subjects.map((name) => (
                         <PreviewSubject
                             key={name}
@@ -729,14 +708,7 @@ function BISReportPages({
                             row={rowBySubject[name]}
                         />
                     ))}
-                    {page.workHabits && (
-                        <PreviewWorkHabits
-                            entries={workHabitEntries}
-                            section={sectionsByKey.get('work_habits') || null}
-                            teacherName={homeroomTeacher}
-                        />
-                    )}
-                </BISPreviewPage>
+                </BISReportPage>
             ))}
         </>
     );
@@ -1212,7 +1184,7 @@ function TermReportCards({ initialClass = null } = {}) {
         <>
             {/* Print rules: show only the card stack, one sheet per page. */}
             <style>{`
-                @page { size: A4 portrait; margin: 8mm; }
+                @page { size: Letter portrait; margin: 0; }
                 #bis-report-print-area { display: none; }
                 @media print {
                     body * { visibility: hidden; }
@@ -1221,7 +1193,7 @@ function TermReportCards({ initialClass = null } = {}) {
                     #report-print-area, #bis-report-print-area { position: absolute; left: 0; top: 0; width: 100%; }
                     #bis-report-print-area { display: block !important; }
                     .report-sheet { margin: 0 auto !important; max-width: 100% !important; border-radius: 0 !important; }
-                    #bis-report-print-area .report-card-pdf-page { margin: 0 auto !important; max-width: 100% !important; border-radius: 0 !important; }
+                    #bis-report-print-area .report-card-pdf-page { margin: 0 auto !important; max-width: 100% !important; min-height: 0 !important; border-radius: 0 !important; page-break-after: always; break-after: page; }
                 }
             `}</style>
 
@@ -1507,7 +1479,7 @@ function TermReportCards({ initialClass = null } = {}) {
                             position: 'fixed',
                             top: 0,
                             left: '-10000px',
-                            width: '190mm',
+                            width: '215.9mm',
                             bgcolor: '#fff',
                             pointerEvents: 'none',
                             zIndex: -1,
@@ -1518,7 +1490,7 @@ function TermReportCards({ initialClass = null } = {}) {
                                 key={`pdf-${card.student.id}`}
                                 id={`report-card-pdf-student-${card.student.id}`}
                                 data-testid={`report-card-pdf-student-${card.student.id}`}
-                                sx={{ width: '190mm', bgcolor: '#fff' }}
+                                sx={{ width: '215.9mm', bgcolor: '#fff' }}
                             >
                                 <BISReportPages
                                     card={card}
