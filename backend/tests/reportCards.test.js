@@ -204,13 +204,22 @@ describe('Report Card criteria sections', () => {
     test('work habits can be saved by the homeroom main teacher', async () => {
         const res = await saveSection(payloadFor({
             subjectName: 'Work Habits & Social Skills',
-            ratings: { 'y3-work_habits-01': 'WW', 'y3-work_habits-05': 'WA' },
+            ratings: { 'y3-work_habits-01': 'P', 'y3-work_habits-05': 'S' },
         }), tokenFor(MAIN));
 
         assert.equal(res.status, 200);
         assert.equal(res.body.section.subjectKey, 'work_habits');
         assert.equal(res.body.section.ratedCount, 2);
         assert.equal(res.body.section.totalCount, 10);
+        assert.equal(res.body.section.ratings['y3-work_habits-01'], 'P');
+
+        // Subject ticks (WT/WW/WA) are not valid on the P/G/S/N work-habits scale.
+        const wrongScale = await saveSection(payloadFor({
+            subjectName: 'Work Habits & Social Skills',
+            ratings: { 'y3-work_habits-01': 'WW' },
+        }), tokenFor(MAIN));
+        assert.equal(wrongScale.status, 400);
+        assert.match(wrongScale.body.message, /P, G, S, N/);
     });
 
     test('teaching staff can list only their own classes; other staff preview read-only', async () => {

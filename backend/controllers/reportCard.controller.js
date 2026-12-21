@@ -12,11 +12,16 @@ const {
     getReportCardSubject,
     canonicalReportCardSubject,
     RATING_ORDER,
+    WORK_HABIT_RATING_ORDER,
     EFFORT_VALUES,
 } = require('../config/reportCardCriteria');
 
 const SECTION_TABLE = 'report_card_sections';
 const RATING_VALUES = new Set(RATING_ORDER);
+const WORK_HABIT_RATING_VALUES = new Set(WORK_HABIT_RATING_ORDER);
+const ratingValuesFor = (subjectKey) => (subjectKey === 'work_habits'
+    ? WORK_HABIT_RATING_VALUES
+    : RATING_VALUES);
 const TEACHER_ROLES = ['main_teacher', 'assistant_teacher', 'subject_teacher'];
 
 // Subject codes used by some school imports, mapped to canonical names when
@@ -164,7 +169,8 @@ const shapeSection = (row, template) => {
     const ratings = row.ratings && typeof row.ratings === 'object' && !Array.isArray(row.ratings)
         ? row.ratings
         : {};
-    const ratedCount = criteria.filter((criterion) => RATING_VALUES.has(ratings[criterion.id])).length;
+    const allowedRatings = ratingValuesFor(row.subject_key);
+    const ratedCount = criteria.filter((criterion) => allowedRatings.has(ratings[criterion.id])).length;
 
     return {
         id: row.id,
@@ -194,10 +200,12 @@ const normalizeRatings = (ratings, subject) => {
         throw new BadRequestError('Ratings include criteria that do not belong to this Year and subject');
     }
 
+    const allowedRatings = ratingValuesFor(subject.key);
+    const scaleLabel = subject.key === 'work_habits' ? 'P, G, S, N' : 'WT, WW, WA';
     return Object.fromEntries(subject.criteria.map(({ id }) => {
         const value = ratings[id] === '' || ratings[id] === undefined ? null : ratings[id];
-        if (value !== null && !RATING_VALUES.has(value)) {
-            throw new BadRequestError('Each criterion must be rated WT, WW, WA, or left blank');
+        if (value !== null && !allowedRatings.has(value)) {
+            throw new BadRequestError(`Each criterion must be rated ${scaleLabel}, or left blank`);
         }
         return [id, value];
     }));

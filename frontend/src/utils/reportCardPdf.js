@@ -7,13 +7,14 @@ import { downloadBlob, safeFileSegment } from './settlingInPdf';
  * BIS report-card PDF exports, following the Settling In approach
  * (utils/settlingInPdf.js): render the report-card pages into a hidden
  * fixed-width area, capture each page with html2canvas, and assemble a
- * portrait A4 PDF (one PDF per student, optionally zipped for the class).
+ * portrait US Letter PDF (one PDF per student, optionally zipped for
+ * the class) matching the school's criteria documents.
  */
 
 const PDF_MARGIN_MM = 10;
-const PDF_CONTENT_WIDTH_MM = 190; // A4 portrait width minus margins
-const PDF_CONTENT_HEIGHT_MM = 277; // A4 portrait height minus margins
-const PDF_PAGE_OPTIONS = { unit: 'mm', format: 'a4', orientation: 'portrait' };
+const PDF_CONTENT_WIDTH_MM = 195.9; // Letter portrait width (215.9mm) minus margins
+const PDF_CONTENT_HEIGHT_MM = 259.4; // Letter portrait height (279.4mm) minus margins
+const PDF_PAGE_OPTIONS = { unit: 'mm', format: 'letter', orientation: 'portrait' };
 const PDF_OPTIONS = {
     margin: [PDF_MARGIN_MM, PDF_MARGIN_MM, PDF_MARGIN_MM, PDF_MARGIN_MM],
     image: { type: 'jpeg', quality: 0.98 },
@@ -89,7 +90,7 @@ export const createReportCardPdf = async (element) => {
             throw new Error('Could not render a report-card page.');
         }
 
-        if (pageIndex > 0) pdf.addPage('a4', 'portrait');
+        if (pageIndex > 0) pdf.addPage('letter', 'portrait');
         const { x, y, width, height } = fitIntoContentBox(canvas);
         const pageImage = canvas.toDataURL(`image/${PDF_OPTIONS.image.type}`, PDF_OPTIONS.image.quality);
         pdf.addImage(pageImage, 'JPEG', x, y, width, height);
