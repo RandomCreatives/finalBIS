@@ -366,9 +366,13 @@ describe('Report cards page', () => {
         fireEvent.click(await screen.findByRole('option', { name: 'Bethlehem Adera' }));
 
         // Preview defaults to roll order: Bethlehem (st-2) is first.
+        // Her English exam is 40%, so effort auto-fills to N (<60 band)
+        // without the teacher touching the effort buttons.
         const editor = within(await screen.findByTestId('criteria-editor-english'));
+        expect(editor.getByRole('button', { name: /Effort N — Needs Improvement/ }))
+            .toHaveAttribute('aria-pressed', 'true');
+        expect(editor.getByText(/auto-filled from exam 40%/)).toBeInTheDocument();
         fireEvent.click(editor.getByRole('button', { name: /Working Towards for To sort words/ }));
-        fireEvent.click(editor.getByRole('button', { name: /Effort E — Excellent/ }));
         fireEvent.change(editor.getByLabelText(/Target \/ next step/), {
             target: { value: 'Practise ABC order daily' },
         });
@@ -380,7 +384,7 @@ describe('Report cards page', () => {
             termId: TERM_1,
             subjectName: 'English',
             ratings: expect.objectContaining({ 'y3-english-01': 'WT' }),
-            effort: 'E',
+            effort: 'N',
             targets: 'Practise ABC order daily',
         })));
         expect(await screen.findByText(/English saved for Bethlehem Adera\./)).toBeInTheDocument();
@@ -437,5 +441,38 @@ describe('Report cards page', () => {
         fireEvent.click(screen.getByTestId('bis-print-student-button'));
         await waitFor(() => expect(printSpy).toHaveBeenCalled());
         printSpy.mockRestore();
+    });
+
+    test('preview effort auto-derives from exam bands; Art exam is N/A with no auto effort', async () => {
+        // Bethlehem (preview default, roll order first) has English 40% and
+        // an Art mark of 90% in this mock — Art has no exam, so it must not
+        // show 90% or auto-derive an E effort.
+        subjectApi.list.mockResolvedValue([
+            ...SUBJECTS,
+            { id: 'sub-art', name: 'Art', code: 'ART' },
+        ]);
+        marksheetApi.list.mockResolvedValue([
+            ...MARKSHEETS,
+            {
+                id: 'm-art', marks: 90, maxMarks: 100, percentage: 90, grade: 'A+',
+                student: { id: 'st-2' }, subject: { id: 'sub-art' },
+            },
+        ]);
+        renderPage();
+
+        fireEvent.mouseDown(within(screen.getByTestId('report-class-select')).getByRole('combobox'));
+        fireEvent.click(await screen.findByRole('option', { name: 'Year 3 - Blue' }));
+        await screen.findByTestId('report-summary-grid');
+
+        fireEvent.click(within(screen.getByTestId('report-view-toggle')).getByText('BIS preview'));
+
+        const preview = await screen.findByTestId('bis-report-preview');
+        // English 40% -> auto effort N (below-60 band), exam shown as 40%.
+        expect(preview.textContent).toContain('Effort: N — Needs Improvement');
+        expect(preview.textContent).toContain('Exam: 40%');
+        // Art: Exam N/A and no auto E from its 90% mark.
+        expect(preview.textContent).toContain('Exam: N/A');
+        expect(preview.textContent).not.toContain('Exam: 90%');
+        expect(preview.textContent).not.toContain('Effort: E — Excellent');
     });
 });
