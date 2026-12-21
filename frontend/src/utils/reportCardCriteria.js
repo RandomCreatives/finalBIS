@@ -260,3 +260,29 @@ export const reportCardWorkHabitCriteriaFor = (yearLevel) =>
         id: `y${Number(yearLevel)}-work_habits-${String(index + 1).padStart(2, '0')}`,
         text,
     }));
+
+/*
+ * Effort grades are derived from the exam percentage: 86-100 E (Excellent),
+ * 76-85 G (Good), 60-75 S (Satisfactory), below 60 N (Needs Improvement).
+ * Art, Music, Physical Education and ICT have no exam (Exam: N/A), so their
+ * effort stays teacher-assessed.
+ */
+export const REPORT_CARD_NO_EXAM_SUBJECTS = new Set([
+    'Art',
+    'Music',
+    'Physical Education',
+    'ICT',
+]);
+
+export const reportCardHasExam = (subjectName) =>
+    !REPORT_CARD_NO_EXAM_SUBJECTS.has(canonicalReportCardSubject(subjectName));
+
+export const reportCardEffortForPercentage = (percentage) => {
+    if (percentage === null || percentage === undefined || percentage === '') return null;
+    const value = Number(percentage);
+    if (!Number.isFinite(value)) return null;
+    if (value >= 86) return 'E';
+    if (value >= 76) return 'G';
+    if (value >= 60) return 'S';
+    return 'N';
+};

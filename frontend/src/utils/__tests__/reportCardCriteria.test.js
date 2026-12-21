@@ -1,7 +1,10 @@
 import {
     REPORT_CARD_CRITERIA,
+    REPORT_CARD_NO_EXAM_SUBJECTS,
     canonicalReportCardSubject,
     reportCardCriteriaFor,
+    reportCardEffortForPercentage,
+    reportCardHasExam,
     reportCardObjectivesFor,
     reportCardSubjectKey,
     reportCardSubjectsForYear,
@@ -165,6 +168,38 @@ describe('reportCardCriteria (Year 3 + Year 4 criteria documents)', () => {
         expect(reportCardSubjectKey('Physical Education')).toBe('physical_education');
         expect(reportCardSubjectKey('Global Citizenship')).toBe('global_citizenship');
         expect(reportCardSubjectKey('Work Habits & Social Skills')).toBe('work_habits');
+    });
+
+    test('effort is derived from exam percentage bands', () => {
+        expect(reportCardEffortForPercentage(100)).toBe('E');
+        expect(reportCardEffortForPercentage(86)).toBe('E');
+        expect(reportCardEffortForPercentage(85)).toBe('G');
+        expect(reportCardEffortForPercentage(76)).toBe('G');
+        expect(reportCardEffortForPercentage(75)).toBe('S');
+        expect(reportCardEffortForPercentage(60)).toBe('S');
+        expect(reportCardEffortForPercentage(59)).toBe('N');
+        expect(reportCardEffortForPercentage(0)).toBe('N');
+        expect(reportCardEffortForPercentage('85')).toBe('G');
+        expect(reportCardEffortForPercentage(null)).toBeNull();
+        expect(reportCardEffortForPercentage(undefined)).toBeNull();
+        expect(reportCardEffortForPercentage('')).toBeNull();
+        expect(reportCardEffortForPercentage('abc')).toBeNull();
+    });
+
+    test('Art, Music, PE and ICT have no exam; other subjects do', () => {
+        expect([...REPORT_CARD_NO_EXAM_SUBJECTS].sort()).toEqual([
+            'Art', 'ICT', 'Music', 'Physical Education',
+        ]);
+        expect(reportCardHasExam('Art')).toBe(false);
+        expect(reportCardHasExam('Music')).toBe(false);
+        expect(reportCardHasExam('Physical Education')).toBe(false);
+        expect(reportCardHasExam('PE')).toBe(false);
+        expect(reportCardHasExam('ICT')).toBe(false);
+        expect(reportCardHasExam('IT')).toBe(false);
+        expect(reportCardHasExam('English')).toBe(true);
+        expect(reportCardHasExam('Mathematics')).toBe(true);
+        expect(reportCardHasExam('French')).toBe(true);
+        expect(reportCardHasExam('Work Habits & Social Skills')).toBe(true);
     });
 
     test('canonicalReportCardSubject trims and passes unknown names through', () => {

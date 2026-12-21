@@ -21,6 +21,8 @@ import {
     REPORT_CARD_SUBJECT_PAGES,
     canonicalReportCardSubject,
     reportCardCriteriaFor,
+    reportCardEffortForPercentage,
+    reportCardHasExam,
     reportCardWorkHabitCriteriaFor,
     reportCardSubjectKey,
     reportCardSubjectsForYear,
@@ -305,6 +307,14 @@ function PreviewRatingsTable({ firstColumnLabel, entries, section }) {
 function PreviewSubject({ name, entries = [], section = null, teacherName, row }) {
     const criteria = section?.criteriaSnapshot?.length ? section.criteriaSnapshot : entries;
     const ratedCount = criteria.filter((c) => RATING_COLUMNS.includes(section?.ratings?.[c.id])).length;
+    // Exam subjects auto-derive their effort from the exam percentage bands
+    // (86-100 E, 76-85 G, 60-75 S, <60 N) when no saved effort exists. Art,
+    // Music, Physical Education and ICT have no exam: Exam shows N/A and
+    // effort is whatever the teacher saved.
+    const hasExam = reportCardHasExam(name);
+    const examPercentage = hasExam ? (row?.percentage ?? null) : null;
+    const autoEffort = reportCardEffortForPercentage(examPercentage);
+    const displayedEffort = section?.effort || autoEffort;
     return (
         <Box sx={{ border: '1px solid #94a3b8', mb: 1, p: 1.25, ...BIS_FONT }}>
             <Stack direction="row" justifyContent="space-between" alignItems="baseline" sx={{ mb: 0.5 }}>
@@ -315,8 +325,8 @@ function PreviewSubject({ name, entries = [], section = null, teacherName, row }
             </Stack>
             <PreviewRatingsTable firstColumnLabel="Learning objective" entries={entries} section={section} />
             <Stack direction="row" spacing={1.5} flexWrap="wrap" sx={{ mt: 0.5, fontSize: 11, color: '#475569' }}>
-                <span>Effort: {section?.effort ? EFFORT_LABELS[section.effort] || section.effort : '—'}</span>
-                <span>Exam: {row?.percentage == null ? 'N/A' : `${row.percentage}%`}</span>
+                <span>Effort: {displayedEffort ? EFFORT_LABELS[displayedEffort] || displayedEffort : '—'}</span>
+                <span>Exam: {examPercentage == null ? 'N/A' : `${examPercentage}%`}</span>
                 <span>Targets: {section?.targets || 'To be defined'}</span>
                 {section && criteria.length > 0 && (
                     <span>Saved ratings: {ratedCount} of {criteria.length}</span>
@@ -355,7 +365,7 @@ function PreviewWorkHabits({ entries = [], section = null, teacherName }) {
  */
 function CriteriaAssessSection({
     student, descriptors, descriptor, draft, canEdit, canEditAny,
-    saving, status, sectionsLoadError,
+    saving, status, sectionsLoadError, hasExam = true, examPercentage = null, autoEffort = null,
     onSelectSubject, onRating, onEffort, onTargets, onSave, onReset,
 }) {
     const ratedCount = descriptor.entries.filter((e) => draft.ratings[e.id]).length;
@@ -476,6 +486,13 @@ function CriteriaAssessSection({
                     </Button>
                 ))}
             </Stack>
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75 }}>
+                {hasExam
+                    ? (autoEffort && examPercentage !== null && examPercentage !== undefined
+                        ? `Effort auto-filled from exam ${examPercentage}% (${EFFORT_LABELS[autoEffort]}) — bands: 86-100 E · 76-85 G · 60-75 S · below 60 N. Tap an effort to override.`
+                        : 'Effort auto-fills from the exam percentage once marks are saved (86-100 E · 76-85 G · 60-75 S · below 60 N).')
+                    : 'No exam for this subject (Exam: N/A) — effort is teacher-assessed.'}
+            </Typography>
             <TextField
                 fullWidth multiline minRows={2} size="small"
                 label={`Target / next step — ${descriptor.label}`}
@@ -746,6 +763,12 @@ function BISReportPreview({
             ? selectedDescriptor
             : (editableDescriptors[0] || selectedDescriptor);
         const status = descriptor ? saveStatus[`${card.student.id}|${descriptor.key}`] : null;
+        const descriptorHasExam = descriptor ? reportCardHasExam(descriptor.label) : false;
+        const descriptorRow = descriptor
+            ? (card.rows || []).find((r) => canonicalReportCardSubject(r.subject.name) === descriptor.label) || null
+            : null;
+        const descriptorExamPercentage = descriptorHasExam ? (descriptorRow?.percentage ?? null) : null;
+        const descriptorAutoEffort = reportCardEffortForPercentage(descriptorExamPercentage);
         return (
             <Box data-testid="bis-report-preview">
                 <Stack spacing={2} data-testid="bis-report-assess">
@@ -760,6 +783,9 @@ function BISReportPreview({
                             saving={status?.state === 'saving'}
                             status={status || null}
                             sectionsLoadError={sectionsLoadError}
+                            hasExam={descriptorHasExam}
+                            examPercentage={descriptorExamPercentage}
+                            autoEffort={descriptorAutoEffort}
                             onSelectSubject={(key) => onAssessSubjectChange?.(key)}
                             onRating={(criterionId, code) => onSectionDraft?.(
                                 card.student.id, descriptor,
@@ -927,9 +953,19 @@ function TermReportCards({ initialClass = null } = {}) {
         descriptor.entries.forEach((entry) => {
             ratings[entry.id] = draft?.ratings?.[entry.id] ?? saved?.ratings?.[entry.id] ?? null;
         });
+        // Effort auto-fills from the exam percentage for exam subjects when
+        // neither a saved effort nor a manual draft choice exists yet.
+        // (cards is defined below; this closure only runs after render.)
+        const studentCard = cards.find((c) => String(c.student.id) === String(studentId));
+        const markRow = studentCard?.rows.find(
+            (r) => canonicalReportCardSubject(r.subject.name) === descriptor.label,
+        );
+        const autoEffort = reportCardEffortForPercentage(
+            reportCardHasExam(descriptor.label) ? (markRow?.percentage ?? null) : null,
+        );
         return {
             ratings,
-            effort: draft?.effort !== undefined ? draft.effort : (saved?.effort ?? ''),
+            effort: draft?.effort !== undefined ? draft.effort : (saved?.effort ?? autoEffort ?? ''),
             targets: draft?.targets ?? saved?.targets ?? '',
         };
     };
@@ -943,9 +979,16 @@ function TermReportCards({ initialClass = null } = {}) {
             descriptor.entries.forEach((entry) => {
                 ratings[entry.id] = draft?.ratings?.[entry.id] ?? saved?.ratings?.[entry.id] ?? null;
             });
+            const studentCard = cards.find((c) => String(c.student.id) === String(studentId));
+            const markRow = studentCard?.rows.find(
+                (r) => canonicalReportCardSubject(r.subject.name) === descriptor.label,
+            );
+            const autoEffort = reportCardEffortForPercentage(
+                reportCardHasExam(descriptor.label) ? (markRow?.percentage ?? null) : null,
+            );
             const current = {
                 ratings,
-                effort: draft?.effort !== undefined ? draft.effort : (saved?.effort ?? ''),
+                effort: draft?.effort !== undefined ? draft.effort : (saved?.effort ?? autoEffort ?? ''),
                 targets: draft?.targets ?? saved?.targets ?? '',
             };
             return { ...prev, [key]: updater(current) };
