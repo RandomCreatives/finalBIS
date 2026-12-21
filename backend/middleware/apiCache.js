@@ -39,6 +39,9 @@ const NO_CACHE_PATH_PREFIXES = [
     '/api/files/',
     '/api/attendance/report',
     '/api/sync/',
+    // Access depends on the caller (teachers list only their own classes),
+    // while the cache key is caller-blind — never serve it from cache.
+    '/api/report-cards/',
 ];
 
 // Write methods purge cache entries whose key starts with the given path.

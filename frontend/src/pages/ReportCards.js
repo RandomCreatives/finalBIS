@@ -7,7 +7,7 @@ import {
 import PrintIcon from '@mui/icons-material/Print';
 import GridViewIcon from '@mui/icons-material/GridView';
 import {
-    academicYearApi, assignmentApi, classApi, marksheetApi, studentApi, subjectApi, termApi,
+    academicYearApi, assignmentApi, classApi, marksheetApi, reportCardApi, studentApi, subjectApi, termApi,
 } from '../api/endpoints';
 import useApi from '../hooks/useApi';
 import PageHeader from '../components/PageHeader';
@@ -16,9 +16,10 @@ import { buildReportCards } from '../utils/reportCards';
 import {
     REPORT_CARD_SUBJECT_PAGES,
     canonicalReportCardSubject,
-    reportCardObjectivesFor,
+    reportCardCriteriaFor,
+    reportCardWorkHabitCriteriaFor,
+    reportCardSubjectKey,
     reportCardSubjectsForYear,
-    reportCardWorkHabitsFor,
 } from '../utils/reportCardCriteria';
 import { formatDay } from '../utils/schoolTime';
 import { useAuth } from '../auth/AuthContext';
@@ -226,80 +227,219 @@ const PREVIEW_OBJECTIVES = [
     'Target and next step will appear here.',
 ];
 
-function PreviewSubject({ name, objectives, teacherName, row }) {
-    const objectiveRows = objectives?.length ? objectives : PREVIEW_OBJECTIVES;
+const RATING_COLUMNS = ['WT', 'WW', 'WA'];
+const EFFORT_LABELS = {
+    E: 'E — Excellent',
+    G: 'G — Good',
+    S: 'S — Satisfactory',
+    N: 'N — Needs Improvement',
+};
+const EFFORT_VALUES = Object.keys(EFFORT_LABELS);
+
+// Table structure adopted from the criteria documents (and the Settling In
+// print tables): grey header row, objective column 70%, one 10% column per
+// tick (WT / WW / WA), solid borders, Times New Roman.
+const BIS_TABLE_SX = {
+    tableLayout: 'fixed',
+    borderCollapse: 'collapse',
+    width: '100%',
+    '& th, & td': {
+        border: '1px solid #333', py: 0.6, px: 1, fontFamily: 'inherit',
+        fontSize: 12, lineHeight: 1.4,
+    },
+    '& th:first-of-type, & td:first-of-type': { width: '70%' },
+    '& th:not(:first-of-type), & td:not(:first-of-type)': { width: '10%', textAlign: 'center' },
+};
+
+const BIS_FONT = { fontFamily: '"Times New Roman", Georgia, serif' };
+
+function PreviewRatingsTable({ firstColumnLabel, entries, section }) {
+    const criteria = section?.criteriaSnapshot?.length ? section.criteriaSnapshot : entries;
+    const ratings = section?.ratings || {};
+    const hasCriteria = criteria?.length > 0;
+    const rows = hasCriteria
+        ? criteria.map((criterion) => ({ key: criterion.id, text: criterion.text, id: criterion.id }))
+        : PREVIEW_OBJECTIVES.map((text, index) => ({ key: `placeholder-${index}`, text, id: null }));
     return (
-        <Box sx={{ border: '1px solid #94a3b8', mb: 1, p: 1.25, ...{ fontFamily: '"Times New Roman", Georgia, serif' } }}>
+        <Table size="small" sx={BIS_TABLE_SX}>
+            <TableHead>
+                <TableRow sx={{ bgcolor: '#e8e8e8' }}>
+                    <TableCell sx={{ fontWeight: 900 }}>{firstColumnLabel}</TableCell>
+                    {RATING_COLUMNS.map((code) => (
+                        <TableCell key={code} sx={{ fontWeight: 900 }}>{code}</TableCell>
+                    ))}
+                </TableRow>
+            </TableHead>
+            <TableBody>
+                {rows.map((row) => (
+                    <TableRow key={row.key}>
+                        <TableCell>{row.text}</TableCell>
+                        {RATING_COLUMNS.map((code) => (
+                            <TableCell key={code}>
+                                {section && row.id
+                                    ? (ratings[row.id] === code ? '✓' : '')
+                                    : '□'}
+                            </TableCell>
+                        ))}
+                    </TableRow>
+                ))}
+            </TableBody>
+        </Table>
+    );
+}
+
+function PreviewSubject({ name, entries = [], section = null, teacherName, row }) {
+    const criteria = section?.criteriaSnapshot?.length ? section.criteriaSnapshot : entries;
+    const ratedCount = criteria.filter((c) => RATING_COLUMNS.includes(section?.ratings?.[c.id])).length;
+    return (
+        <Box sx={{ border: '1px solid #94a3b8', mb: 1, p: 1.25, ...BIS_FONT }}>
             <Stack direction="row" justifyContent="space-between" alignItems="baseline" sx={{ mb: 0.5 }}>
                 <Typography sx={{ fontWeight: 900, fontFamily: 'inherit', fontSize: 15 }}>{name}</Typography>
                 <Typography sx={{ fontSize: 11, color: '#475569', fontFamily: 'inherit' }}>
                     Teacher: {teacherName || 'To be assigned'}
                 </Typography>
             </Stack>
-            <Table size="small" sx={{ '& th, & td': { border: '1px solid #cbd5e1', py: 0.5, fontFamily: 'inherit' } }}>
-                <TableHead>
-                    <TableRow sx={{ bgcolor: '#eef2ff' }}>
-                        <TableCell>Learning objective</TableCell>
-                        <TableCell align="center" sx={{ width: 48 }}>WT</TableCell>
-                        <TableCell align="center" sx={{ width: 48 }}>WW</TableCell>
-                        <TableCell align="center" sx={{ width: 48 }}>WA</TableCell>
-                    </TableRow>
-                </TableHead>
-                <TableBody>
-                    {objectiveRows.map((objective, index) => (
-                        <TableRow key={`${index}-${objective}`}>
-                            <TableCell sx={{ fontSize: 11 }}>{objective}</TableCell>
-                            <TableCell align="center" sx={{ color: '#94a3b8' }}>□</TableCell>
-                            <TableCell align="center" sx={{ color: '#94a3b8' }}>□</TableCell>
-                            <TableCell align="center" sx={{ color: '#94a3b8' }}>□</TableCell>
-                        </TableRow>
-                    ))}
-                </TableBody>
-            </Table>
-            <Stack direction="row" spacing={1.5} sx={{ mt: 0.5, fontSize: 11, color: '#475569' }}>
-                <span>Effort: —</span>
+            <PreviewRatingsTable firstColumnLabel="Learning objective" entries={entries} section={section} />
+            <Stack direction="row" spacing={1.5} flexWrap="wrap" sx={{ mt: 0.5, fontSize: 11, color: '#475569' }}>
+                <span>Effort: {section?.effort ? EFFORT_LABELS[section.effort] || section.effort : '—'}</span>
                 <span>Exam: {row?.percentage == null ? 'N/A' : `${row.percentage}%`}</span>
-                <span>Targets: To be defined</span>
+                <span>Targets: {section?.targets || 'To be defined'}</span>
+                {section && criteria.length > 0 && (
+                    <span>Saved ratings: {ratedCount} of {criteria.length}</span>
+                )}
             </Stack>
         </Box>
     );
 }
 
-function PreviewWorkHabits({ items, teacherName }) {
-    if (!items?.length) return null;
+function PreviewWorkHabits({ entries = [], section = null, teacherName }) {
+    if (!entries?.length && !section?.criteriaSnapshot?.length) return null;
+    const criteria = section?.criteriaSnapshot?.length ? section.criteriaSnapshot : entries;
+    const ratedCount = criteria.filter((c) => RATING_COLUMNS.includes(section?.ratings?.[c.id])).length;
     return (
-        <Box sx={{ border: '1px solid #94a3b8', mb: 1, p: 1.25, ...{ fontFamily: '"Times New Roman", Georgia, serif' } }}>
+        <Box sx={{ border: '1px solid #94a3b8', mb: 1, p: 1.25, ...BIS_FONT }}>
             <Typography sx={{ fontWeight: 900, fontFamily: 'inherit', fontSize: 13, mb: 0.5 }}>
                 WORK HABITS AND SOCIAL SKILLS
             </Typography>
-            <Typography sx={{ fontSize: 11, color: '#475569', fontFamily: 'inherit', mb: 0.75 }}>
-                Rating scale: Pleasing (P) · Good (G) · Satisfactory (S) · Needs improvement (N)
-            </Typography>
-            <Table size="small" sx={{ '& th, & td': { border: '1px solid #cbd5e1', py: 0.5, fontFamily: 'inherit' } }}>
+            <PreviewRatingsTable firstColumnLabel="Work habit" entries={entries} section={section} />
+            <Stack direction="row" spacing={1.5} flexWrap="wrap" sx={{ mt: 0.5, fontSize: 11, color: '#475569' }}>
+                {section && criteria.length > 0 && (
+                    <span>Saved ratings: {ratedCount} of {criteria.length}</span>
+                )}
+                {teacherName && <span>Teacher: {teacherName}</span>}
+            </Stack>
+        </Box>
+    );
+}
+
+/*
+ * Tick-the-criteria editor (screen only — hidden when printing).
+ * Mirrors Settling In: one WT/WW/WA tick per learning objective, an effort
+ * pick and a target line, saved per student/subject via
+ * PUT /report-cards/sections. The backend rejects saves from staff who are
+ * not assigned to teach that subject in the class.
+ */
+function CriteriaSectionEditor({
+    studentId, descriptor, draft, canEdit, saving, status,
+    onRating, onEffort, onTargets, onSave,
+}) {
+    const ratedCount = descriptor.entries.filter((e) => draft.ratings[e.id]).length;
+    return (
+        <Box
+            data-testid={`criteria-editor-${descriptor.key}`}
+            sx={{ border: '1px solid #94a3b8', mb: 1.5, p: 1.25, bgcolor: '#fff', ...BIS_FONT }}
+        >
+            <Stack direction="row" justifyContent="space-between" alignItems="baseline" sx={{ mb: 0.75 }}>
+                <Typography sx={{ fontWeight: 900, fontFamily: 'inherit', fontSize: 14 }}>
+                    {descriptor.label}
+                </Typography>
+                {descriptor.teacherName && (
+                    <Typography sx={{ fontSize: 11, color: '#475569', fontFamily: 'inherit' }}>
+                        Teacher: {descriptor.teacherName}
+                    </Typography>
+                )}
+            </Stack>
+            <Table size="small" sx={BIS_TABLE_SX}>
                 <TableHead>
-                    <TableRow sx={{ bgcolor: '#eef2ff' }}>
-                        <TableCell>Work habit</TableCell>
-                        <TableCell align="center" sx={{ width: 36 }}>P</TableCell>
-                        <TableCell align="center" sx={{ width: 36 }}>G</TableCell>
-                        <TableCell align="center" sx={{ width: 36 }}>S</TableCell>
-                        <TableCell align="center" sx={{ width: 36 }}>N</TableCell>
+                    <TableRow sx={{ bgcolor: '#e8e8e8' }}>
+                        <TableCell sx={{ fontWeight: 900 }}>
+                            {descriptor.key === 'work_habits' ? 'Work habit' : 'Learning objective'}
+                        </TableCell>
+                        {RATING_COLUMNS.map((code) => (
+                            <TableCell key={code} sx={{ fontWeight: 900 }}>{code}</TableCell>
+                        ))}
                     </TableRow>
                 </TableHead>
                 <TableBody>
-                    {items.map((item) => (
-                        <TableRow key={item}>
-                            <TableCell sx={{ fontSize: 11 }}>{item}</TableCell>
-                            <TableCell align="center" sx={{ color: '#94a3b8' }}>□</TableCell>
-                            <TableCell align="center" sx={{ color: '#94a3b8' }}>□</TableCell>
-                            <TableCell align="center" sx={{ color: '#94a3b8' }}>□</TableCell>
-                            <TableCell align="center" sx={{ color: '#94a3b8' }}>□</TableCell>
+                    {descriptor.entries.map((entry) => (
+                        <TableRow key={entry.id}>
+                            <TableCell>{entry.text}</TableCell>
+                            {RATING_COLUMNS.map((code) => (
+                                <TableCell key={code}>
+                                    <label>
+                                        <input
+                                            type="radio"
+                                            name={`criteria-${studentId}-${descriptor.key}-${entry.id}`}
+                                            aria-label={`${code} for ${entry.text}`}
+                                            checked={draft.ratings[entry.id] === code}
+                                            disabled={!canEdit || saving}
+                                            onChange={() => onRating(entry.id, code)}
+                                        />{' '}
+                                        {code}
+                                    </label>
+                                </TableCell>
+                            ))}
                         </TableRow>
                     ))}
                 </TableBody>
             </Table>
-            {teacherName && (
-                <Typography sx={{ fontSize: 11, color: '#475569', fontFamily: 'inherit', mt: 0.5 }}>
-                    Teacher: {teacherName}
+            <Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap" sx={{ mt: 1 }}>
+                <Typography sx={{ fontWeight: 800, fontFamily: 'inherit', fontSize: 12 }}>Effort:</Typography>
+                {EFFORT_VALUES.map((value) => (
+                    <label key={value} style={{ fontSize: 12 }}>
+                        <input
+                            type="radio"
+                            name={`effort-${studentId}-${descriptor.key}`}
+                            aria-label={`Effort ${EFFORT_LABELS[value]}`}
+                            checked={draft.effort === value}
+                            disabled={!canEdit || saving}
+                            onChange={() => onEffort(value)}
+                        />{' '}
+                        {EFFORT_LABELS[value]}
+                    </label>
+                ))}
+            </Stack>
+            <TextField
+                fullWidth multiline minRows={2} size="small"
+                label={`Target / next step — ${descriptor.label}`}
+                value={draft.targets}
+                disabled={!canEdit || saving}
+                onChange={(e) => onTargets(e.target.value)}
+                inputProps={{ maxLength: 500 }}
+                sx={{ mt: 1 }}
+            />
+            <Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap" sx={{ mt: 1 }}>
+                <Typography variant="caption">
+                    Saved ratings: {ratedCount} of {descriptor.entries.length}
+                </Typography>
+                {status?.message && (
+                    <Typography variant="caption" color={status.state === 'error' ? 'error' : 'success.main'}>
+                        {status.message}
+                    </Typography>
+                )}
+                <Box sx={{ flexGrow: 1 }} />
+                <Button
+                    size="small" variant="contained"
+                    disabled={!canEdit || saving}
+                    onClick={onSave}
+                    data-testid={`save-criteria-${descriptor.key}`}
+                >
+                    {saving ? 'Saving…' : `Save ${descriptor.label}`}
+                </Button>
+            </Stack>
+            {!canEdit && (
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+                    Only teaching staff assigned to this subject in this class can tick and save criteria.
                 </Typography>
             )}
         </Box>
@@ -342,6 +482,9 @@ function BISPreviewPage({ pageNumber, totalPages, title, children, student, clas
 function BISReportPreview({
     card, className, termName, term, yearName, homeroomTeacher,
     yearLevel, teacherBySubject = {}, taughtSubjects = [],
+    sectionsByKey = new Map(), canEditCriteria = false,
+    getSectionDraft = null, onSectionDraft = null, onSaveSection = null,
+    saveStatus = {}, sectionsLoadError = '',
 }) {
     const rowBySubject = Object.fromEntries(
         card.rows.map((row) => [canonicalReportCardSubject(row.subject.name), row]),
@@ -363,12 +506,39 @@ function BISReportPreview({
                 : hasSubject(name))),
         }))
         .filter((page) => page.subjects.length > 0);
-    const workHabits = reportCardWorkHabitsFor(yearLevel);
+    const workHabitEntries = reportCardWorkHabitCriteriaFor(yearLevel);
     const totalPages = pageGroups.length + 1;
+
+    // Tickable sections for the editor, in document order. Work Habits is
+    // saved as its own section (work_habits) under English on page 1.
+    const editorSections = [
+        ...criteriaSubjects.map((name) => ({
+            key: reportCardSubjectKey(name),
+            label: name,
+            entries: reportCardCriteriaFor(yearLevel, name),
+            teacherName: teacherBySubject[name],
+        })),
+        ...(workHabitEntries.length > 0 ? [{
+            key: 'work_habits',
+            label: 'Work Habits & Social Skills',
+            entries: workHabitEntries,
+            teacherName: homeroomTeacher,
+        }] : []),
+    ];
+    const totalCriteria = editorSections.reduce((sum, s) => sum + s.entries.length, 0);
+    const tickedCriteria = editorSections.reduce((sum, s) => {
+        if (!getSectionDraft) return sum;
+        const draft = getSectionDraft(card.student.id, s);
+        return sum + s.entries.filter((e) => draft.ratings[e.id]).length;
+    }, 0);
+    const statusFor = (key) => saveStatus[`${card.student.id}|${key}`];
+
     return (
         <Box data-testid="bis-report-preview">
             <Alert severity="info" sx={{ mb: 2, maxWidth: 900, mx: 'auto' }}>
-                Preview only. No report-card data is saved.
+                {canEditCriteria
+                    ? 'Tick each learning objective below (WT / WW / WA), add the effort and target, then save per subject — saved ticks print as ✓ on the pages.'
+                    : 'This is a read-only preview. Saved criteria ticks print as ✓ on the pages.'}
                 {criteriaSubjects.length > 0
                     ? ` Learning objectives are the Year ${yearLevel} report-card criteria; subjects without criteria yet show placeholders.`
                     : ' Report-card criteria for this year level have not been added yet, so objectives show placeholders.'}
@@ -400,25 +570,99 @@ function BISReportPreview({
                         <PreviewSubject
                             key={name}
                             name={name}
-                            objectives={reportCardObjectivesFor(yearLevel, name)}
+                            entries={reportCardCriteriaFor(yearLevel, name)}
+                            section={sectionsByKey.get(reportCardSubjectKey(name)) || null}
                             teacherName={teacherBySubject[name]}
                             row={rowBySubject[name]}
                         />
                     ))}
-                    {page.workHabits && <PreviewWorkHabits items={workHabits} teacherName={homeroomTeacher} />}
+                    {page.workHabits && (
+                        <PreviewWorkHabits
+                            entries={workHabitEntries}
+                            section={sectionsByKey.get('work_habits') || null}
+                            teacherName={homeroomTeacher}
+                        />
+                    )}
                 </BISPreviewPage>
             ))}
+            {editorSections.length > 0 && getSectionDraft && (
+                <Box
+                    data-testid="criteria-tick-panel"
+                    sx={{ maxWidth: 900, mx: 'auto', mt: 2, '@media print': { display: 'none' } }}
+                >
+                    <Typography variant="h6" sx={{ fontWeight: 800 }}>
+                        Tick criteria — {card.student.name}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
+                        WT = Working Towards · WW = Working Within · WA = Working Above.
+                        Criteria ticked: {tickedCriteria} of {totalCriteria}.
+                    </Typography>
+                    {sectionsLoadError && (
+                        <Alert severity="warning" sx={{ mb: 1.5 }}>{sectionsLoadError}</Alert>
+                    )}
+                    {editorSections.map((descriptor) => (
+                        <CriteriaSectionEditor
+                            key={descriptor.key}
+                            studentId={card.student.id}
+                            descriptor={descriptor}
+                            draft={getSectionDraft(card.student.id, descriptor)}
+                            canEdit={canEditCriteria}
+                            saving={statusFor(descriptor.key)?.state === 'saving'}
+                            status={statusFor(descriptor.key) || null}
+                            onRating={(criterionId, code) => onSectionDraft?.(
+                                card.student.id, descriptor,
+                                (cur) => ({ ...cur, ratings: { ...cur.ratings, [criterionId]: code } }),
+                            )}
+                            onEffort={(value) => onSectionDraft?.(
+                                card.student.id, descriptor,
+                                (cur) => ({ ...cur, effort: value }),
+                            )}
+                            onTargets={(value) => onSectionDraft?.(
+                                card.student.id, descriptor,
+                                (cur) => ({ ...cur, targets: value }),
+                            )}
+                            onSave={() => onSaveSection?.(card.student, descriptor)}
+                        />
+                    ))}
+                </Box>
+            )}
         </Box>
     );
 }
 
-function TermReportCards() {
-    const [classId, setClassId] = useState('');
+function TermReportCards({ initialClass = null } = {}) {
+    const { user } = useAuth();
+    const isTeacherRole = ['main_teacher', 'assistant_teacher', 'subject_teacher'].includes(user?.role);
+    const canEditCriteria = user?.role === 'admin' || isTeacherRole;
+    // Each class opens its own: when embedded (ClassHome) the host class is
+    // selected up front, and teaching staff only ever see their own classes
+    // (mine-scoped list, same as Settling In). Admins and other staff see all.
+    const loginClass = useMemo(() => (initialClass?.id ? {
+        ...initialClass,
+        id: String(initialClass.id),
+    } : null), [initialClass]);
+    const [classId, setClassId] = useState(() => String(loginClass?.id || ''));
     const [termId, setTermId] = useState('');
     const [view, setView] = useState('grid');
     const [previewStudentId, setPreviewStudentId] = useState('');
+    // Saved criteria sections keyed `${studentId}|${subjectKey}`, plus
+    // per-section unsaved drafts and save status (Settling In pattern).
+    const [savedSections, setSavedSections] = useState(() => new Map());
+    const [drafts, setDrafts] = useState({});
+    const [saveStatus, setSaveStatus] = useState({});
 
-    const classes = useApi(() => classApi.list(), [], { cacheKey: 'classes-list' });
+    const classes = useApi(
+        () => (isTeacherRole ? classApi.list({ mine: 'true' }) : classApi.list()),
+        [isTeacherRole],
+        { cacheKey: `classes-report-${isTeacherRole ? 'mine' : 'all'}` },
+    );
+    const classOptions = useMemo(() => {
+        const list = classes.data || [];
+        if (loginClass && !list.some((c) => String(c.id) === String(loginClass.id))) {
+            return [loginClass, ...list];
+        }
+        return list;
+    }, [classes.data, loginClass]);
     const subjects = useApi(() => subjectApi.list(), [], { cacheKey: 'subjects-list' });
     const terms = useApi(() => termApi.list(), [], { cacheKey: 'terms-list' });
     const years = useApi(() => academicYearApi.list(), [], { cacheKey: 'academic-years' });
@@ -448,7 +692,104 @@ function TermReportCards() {
         { cacheKey: `class-subjects-${classId || 'none'}`, syncTopic: 'assignments', cacheTtl: 10 * 60 * 1000 },
     );
 
-    const classRecord = (classes.data || []).find((c) => c.id === classId);
+    // Saved BIS-preview criteria ticks for the selected class/term. A load
+    // failure (e.g. a class that is not yours) degrades to "nothing saved"
+    // with a note in the tick panel instead of blocking the report cards.
+    const sectionsState = useApi(
+        () => (classId && resolvedTermId
+            ? reportCardApi.sections(classId, resolvedTermId)
+                .then((r) => ({ sections: r.sections || [], loadError: '' }))
+                .catch(() => ({
+                    sections: [],
+                    loadError: 'Saved criteria ticks could not be loaded for this class and term.',
+                }))
+            : Promise.resolve({ sections: [], loadError: '' })),
+        [classId, resolvedTermId],
+        { cacheKey: `report-card-sections-${classId || 'none'}-${resolvedTermId || 'none'}` },
+    );
+    useEffect(() => {
+        const map = new Map();
+        (sectionsState.data?.sections || []).forEach((s) => {
+            map.set(`${s.studentId}|${s.subjectKey}`, s);
+        });
+        setSavedSections(map);
+    }, [sectionsState.data]);
+    useEffect(() => {
+        setDrafts({});
+        setSaveStatus({});
+    }, [classId, resolvedTermId]);
+
+    const getSectionDraft = (studentId, descriptor) => {
+        const key = `${studentId}|${descriptor.key}`;
+        const saved = savedSections.get(key);
+        const draft = drafts[key];
+        const ratings = {};
+        descriptor.entries.forEach((entry) => {
+            ratings[entry.id] = draft?.ratings?.[entry.id] ?? saved?.ratings?.[entry.id] ?? null;
+        });
+        return {
+            ratings,
+            effort: draft?.effort !== undefined ? draft.effort : (saved?.effort ?? ''),
+            targets: draft?.targets ?? saved?.targets ?? '',
+        };
+    };
+
+    const updateSectionDraft = (studentId, descriptor, updater) => {
+        setDrafts((prev) => {
+            const key = `${studentId}|${descriptor.key}`;
+            const saved = savedSections.get(key);
+            const draft = prev[key];
+            const ratings = {};
+            descriptor.entries.forEach((entry) => {
+                ratings[entry.id] = draft?.ratings?.[entry.id] ?? saved?.ratings?.[entry.id] ?? null;
+            });
+            const current = {
+                ratings,
+                effort: draft?.effort !== undefined ? draft.effort : (saved?.effort ?? ''),
+                targets: draft?.targets ?? saved?.targets ?? '',
+            };
+            return { ...prev, [key]: updater(current) };
+        });
+    };
+
+    const saveCriteriaSection = async (student, descriptor) => {
+        const key = `${student.id}|${descriptor.key}`;
+        const draft = getSectionDraft(student.id, descriptor);
+        setSaveStatus((prev) => ({ ...prev, [key]: { state: 'saving', message: 'Saving…' } }));
+        try {
+            const result = await reportCardApi.saveSection({
+                classId,
+                studentId: student.id,
+                termId: resolvedTermId,
+                subjectName: descriptor.label,
+                ratings: draft.ratings,
+                effort: draft.effort || null,
+                targets: draft.targets,
+            });
+            const section = { ...result.section, studentId: student.id };
+            setSavedSections((prev) => {
+                const next = new Map(prev);
+                next.set(key, section);
+                return next;
+            });
+            setDrafts((prev) => {
+                const next = { ...prev };
+                delete next[key];
+                return next;
+            });
+            setSaveStatus((prev) => ({ ...prev, [key]: { state: 'saved', message: 'Saved' } }));
+        } catch (error) {
+            setSaveStatus((prev) => ({
+                ...prev,
+                [key]: {
+                    state: 'error',
+                    message: error?.message || 'Could not save these ticks. Please try again.',
+                },
+            }));
+        }
+    };
+
+    const classRecord = classOptions.find((c) => String(c.id) === String(classId));
     const className = classRecord?.name || '';
     const termRecord = (terms.data || []).find((t) => t.id === resolvedTermId)
         || current.data?.term || null;
@@ -481,6 +822,18 @@ function TermReportCards() {
     }, [cards, previewStudentId]);
 
     const previewCard = cards.find((card) => card.student.id === previewStudentId) || cards[0] || null;
+
+    const previewSectionsByKey = useMemo(() => {
+        const map = new Map();
+        if (!previewCard) return map;
+        savedSections.forEach((section, key) => {
+            const separator = key.indexOf('|');
+            const sid = key.slice(0, separator);
+            const subjectKey = key.slice(separator + 1);
+            if (sid === String(previewCard.student.id)) map.set(subjectKey, section);
+        });
+        return map;
+    }, [savedSections, previewCard]);
 
     return (
         <>
@@ -517,7 +870,7 @@ function TermReportCards() {
                         data-testid="report-class-select"
                     >
                         <MenuItem value=""><em>Choose a class…</em></MenuItem>
-                        {(classes.data || []).map((c) => (
+                        {classOptions.map((c) => (
                             <MenuItem key={c.id} value={c.id}>{c.name}</MenuItem>
                         ))}
                     </TextField>
@@ -639,6 +992,13 @@ function TermReportCards() {
                             yearLevel={yearLevel}
                             teacherBySubject={teacherBySubject}
                             taughtSubjects={taughtSubjects}
+                            sectionsByKey={previewSectionsByKey}
+                            canEditCriteria={canEditCriteria}
+                            getSectionDraft={getSectionDraft}
+                            onSectionDraft={updateSectionDraft}
+                            onSaveSection={saveCriteriaSection}
+                            saveStatus={saveStatus}
+                            sectionsLoadError={sectionsState.data?.loadError || ''}
                         />
                     ) : (
                         <Alert severity="info">Choose a student for the detailed preview.</Alert>
@@ -685,7 +1045,7 @@ export default function ReportCards({ initialClass = null } = {}) {
             </Card>
             {canAccessSettlingIn && activeReportType === 'settling-in'
                 ? <SettlingInReports initialClass={initialClass} />
-                : <TermReportCards />}
+                : <TermReportCards initialClass={initialClass} />}
         </>
     );
 }

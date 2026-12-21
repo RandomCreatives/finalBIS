@@ -44,6 +44,8 @@ const SUBJECT_ALIASES = {
     french: 'French',
     history: 'History',
     geography: 'Geography',
+    'work habits & social skills': 'Work Habits & Social Skills',
+    work_habits: 'Work Habits & Social Skills',
 };
 
 /** Map a stored subject name to the canonical name used in the criteria. */
@@ -227,3 +229,34 @@ export const reportCardWorkHabitsFor = (yearLevel, habits = REPORT_CARD_WORK_HAB
 /** Subject names that have criteria configured for a year level. */
 export const reportCardSubjectsForYear = (yearLevel, criteria = REPORT_CARD_CRITERIA) =>
     Object.keys(criteria?.[Number(yearLevel)] || {});
+
+const subjectSlug = (name) => String(name).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+
+/** Backend subject_key for a report-card subject (matches backend/config/reportCardCriteria.js). */
+export const reportCardSubjectKey = (subjectName, yearLevel) => {
+    const canonical = canonicalReportCardSubject(subjectName);
+    if (canonical === 'Work Habits & Social Skills' || subjectSlug(canonical) === 'work_habits') {
+        return 'work_habits';
+    }
+    return subjectSlug(canonical);
+};
+
+/**
+ * Criteria entries with stable IDs for a subject — the same IDs the backend
+ * validates and snapshots (y{year}-{subject_slug}-{nn}), so saved ratings
+ * keyed here line up with report_card_sections rows.
+ */
+export const reportCardCriteriaFor = (yearLevel, subjectName) => {
+    const canonical = canonicalReportCardSubject(subjectName);
+    return reportCardObjectivesFor(yearLevel, canonical).map((text, index) => ({
+        id: `y${Number(yearLevel)}-${subjectSlug(canonical)}-${String(index + 1).padStart(2, '0')}`,
+        text,
+    }));
+};
+
+/** Work Habits & Social Skills entries with stable IDs (backend work_habits section). */
+export const reportCardWorkHabitCriteriaFor = (yearLevel) =>
+    reportCardWorkHabitsFor(yearLevel).map((text, index) => ({
+        id: `y${Number(yearLevel)}-work_habits-${String(index + 1).padStart(2, '0')}`,
+        text,
+    }));

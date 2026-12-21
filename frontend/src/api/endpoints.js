@@ -248,6 +248,13 @@ export const marksheetApi = {
     remove: (id) => client.delete(`/marksheets/${id}`).then((r) => r.data).then(syncAfter(['assessments'])),
 };
 
+export const reportCardApi = {
+    // Saved BIS-preview criteria sections for one class/term (teaching staff:
+    // own classes only; other staff: school-wide office preview).
+    sections: (classId, termId) => client.get('/report-cards/sections', { params: { classId, termId } }).then((r) => r.data),
+    saveSection: (payload) => client.put('/report-cards/sections', payload).then((r) => r.data),
+};
+
 export const settlingInApi = {
     classReport: (classId, termId) => client.get(`/settling-in/classes/${classId}`, { params: { termId } }).then((r) => r.data),
     subjectClassReport: (classId, termId) => client.get(`/settling-in/subject-classes/${classId}`, { params: { termId } }).then((r) => r.data),

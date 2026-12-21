@@ -1,8 +1,11 @@
 import {
     REPORT_CARD_CRITERIA,
     canonicalReportCardSubject,
+    reportCardCriteriaFor,
     reportCardObjectivesFor,
+    reportCardSubjectKey,
     reportCardSubjectsForYear,
+    reportCardWorkHabitCriteriaFor,
     reportCardWorkHabitsFor,
 } from '../reportCardCriteria';
 
@@ -129,6 +132,39 @@ describe('reportCardCriteria (Year 3 + Year 4 criteria documents)', () => {
 
         expect(reportCardWorkHabitsFor(5)).toEqual([]);
         expect(reportCardWorkHabitsFor(null)).toEqual([]);
+    });
+
+    test('criteria entries carry the stable IDs the backend validates', () => {
+        const english3 = reportCardCriteriaFor(3, 'English');
+        expect(english3.map((e) => e.id)).toEqual([
+            'y3-english-01', 'y3-english-02', 'y3-english-03',
+            'y3-english-04', 'y3-english-05', 'y3-english-06',
+        ]);
+        expect(english3.map((e) => e.text)).toEqual(reportCardObjectivesFor(3, 'English'));
+
+        // Aliases keep the canonical subject slug in the ID.
+        expect(reportCardCriteriaFor(4, 'PE').map((e) => e.id)).toEqual([
+            'y4-physical_education-01', 'y4-physical_education-02',
+        ]);
+        expect(reportCardCriteriaFor(3, 'Global Citizenship')[0].id).toBe('y3-global_citizenship-01');
+        expect(reportCardCriteriaFor(5, 'English')).toEqual([]);
+    });
+
+    test('work habit entries use the work_habits section IDs', () => {
+        const habits = reportCardWorkHabitCriteriaFor(4);
+        expect(habits).toHaveLength(10);
+        expect(habits[0].id).toBe('y4-work_habits-01');
+        expect(habits[9].id).toBe('y4-work_habits-10');
+        expect(habits.map((e) => e.text)).toEqual(reportCardWorkHabitsFor(4));
+        expect(reportCardWorkHabitCriteriaFor(5)).toEqual([]);
+    });
+
+    test('reportCardSubjectKey matches the backend subject keys', () => {
+        expect(reportCardSubjectKey('English')).toBe('english');
+        expect(reportCardSubjectKey('Maths')).toBe('mathematics');
+        expect(reportCardSubjectKey('Physical Education')).toBe('physical_education');
+        expect(reportCardSubjectKey('Global Citizenship')).toBe('global_citizenship');
+        expect(reportCardSubjectKey('Work Habits & Social Skills')).toBe('work_habits');
     });
 
     test('canonicalReportCardSubject trims and passes unknown names through', () => {
