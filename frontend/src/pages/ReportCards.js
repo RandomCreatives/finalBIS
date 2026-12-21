@@ -2,10 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import {
     Alert, Box, Button, Card, Chip, Divider, MenuItem, Stack, Table, TableBody,
     TableCell, TableHead, TableRow, TextField, ToggleButton, ToggleButtonGroup,
-    Typography,
+    Tooltip, Typography,
 } from '@mui/material';
-import PrintIcon from '@mui/icons-material/Print';
+import CheckIcon from '@mui/icons-material/Check';
+import DownloadIcon from '@mui/icons-material/Download';
 import GridViewIcon from '@mui/icons-material/GridView';
+import PrintIcon from '@mui/icons-material/Print';
+import RestartAltIcon from '@mui/icons-material/RestartAlt';
+import SaveIcon from '@mui/icons-material/Save';
 import {
     academicYearApi, assignmentApi, classApi, marksheetApi, reportCardApi, studentApi, subjectApi, termApi,
 } from '../api/endpoints';
@@ -157,14 +161,19 @@ const monthYearFromTerm = (term) => {
         : '—';
 };
 
-function BISSummaryPage({ student, className, termName, term, homeroomTeacher, yearName }) {
+function BISSummaryPage({ student, className, termName, term, homeroomTeacher, yearName, pdfMode = false }) {
     const font = { fontFamily: '"Times New Roman", Georgia, serif' };
     return (
-        <Box sx={{
-            bgcolor: '#fff', color: '#0f172a', border: '2px solid #1e3a8a',
-            p: { xs: 1, sm: 2 }, mb: 2, maxWidth: '100%',
-            minHeight: { sm: 680 }, pageBreakAfter: 'always', ...font,
-        }}>
+        <Box
+            className="report-card-pdf-page"
+            sx={{
+                bgcolor: '#fff', color: '#0f172a', border: '2px solid #1e3a8a',
+                p: { xs: 1, sm: 2 }, mb: pdfMode ? 0 : 2,
+                width: pdfMode ? '190mm' : '100%', maxWidth: pdfMode ? '190mm' : '100%',
+                minHeight: pdfMode ? '277mm' : { sm: 680 },
+                pageBreakAfter: 'always', ...font,
+            }}
+        >
             <Box component="img" src="/bis-logo.png" alt="British International School Addis Ababa logo"
                 sx={{ display: 'block', width: { xs: '75%', sm: 360 }, height: 'auto', mx: 'auto', mb: 1 }} />
             <Typography align="center" sx={{ fontWeight: 800, fontSize: 14, ...font }}>Gerji Campus</Typography>
@@ -228,6 +237,11 @@ const PREVIEW_OBJECTIVES = [
 ];
 
 const RATING_COLUMNS = ['WT', 'WW', 'WA'];
+const RATING_LABELS = {
+    WT: 'Working Towards',
+    WW: 'Working Within',
+    WA: 'Working Above',
+};
 const EFFORT_LABELS = {
     E: 'E — Excellent',
     G: 'G — Good',
@@ -333,80 +347,133 @@ function PreviewWorkHabits({ entries = [], section = null, teacherName }) {
 }
 
 /*
- * Tick-the-criteria editor (screen only — hidden when printing).
- * Mirrors Settling In: one WT/WW/WA tick per learning objective, an effort
- * pick and a target line, saved per student/subject via
+ * Assess workspace, mirroring Settling In: one student and one subject at a
+ * time, toggle-button WT/WW/WA ticks (click again to clear), an effort pick
+ * and a target line, saved per student/subject via
  * PUT /report-cards/sections. The backend rejects saves from staff who are
  * not assigned to teach that subject in the class.
  */
-function CriteriaSectionEditor({
-    studentId, descriptor, draft, canEdit, saving, status,
-    onRating, onEffort, onTargets, onSave,
+function CriteriaAssessSection({
+    student, descriptors, descriptor, draft, canEdit, canEditAny,
+    saving, status, sectionsLoadError,
+    onSelectSubject, onRating, onEffort, onTargets, onSave, onReset,
 }) {
     const ratedCount = descriptor.entries.filter((e) => draft.ratings[e.id]).length;
+    const complete = ratedCount === descriptor.entries.length;
     return (
-        <Box
-            data-testid={`criteria-editor-${descriptor.key}`}
-            sx={{ border: '1px solid #94a3b8', mb: 1.5, p: 1.25, bgcolor: '#fff', ...BIS_FONT }}
-        >
-            <Stack direction="row" justifyContent="space-between" alignItems="baseline" sx={{ mb: 0.75 }}>
-                <Typography sx={{ fontWeight: 900, fontFamily: 'inherit', fontSize: 14 }}>
-                    {descriptor.label}
-                </Typography>
-                {descriptor.teacherName && (
-                    <Typography sx={{ fontSize: 11, color: '#475569', fontFamily: 'inherit' }}>
-                        Teacher: {descriptor.teacherName}
+        <Card sx={{ p: { xs: 1.5, md: 2 } }} data-testid={`criteria-editor-${descriptor.key}`}>
+            <ToggleButtonGroup
+                exclusive size="small" value={descriptor.key}
+                onChange={(_, value) => value && onSelectSubject(value)}
+                data-testid="report-card-assess-subject-select"
+                sx={{ flexWrap: 'wrap', mb: 1.5 }}
+            >
+                {descriptors.map((d) => (
+                    <ToggleButton
+                        key={d.key} value={d.key}
+                        disabled={!canEditAny(d)}
+                        sx={{ textTransform: 'none', fontWeight: 700 }}
+                    >
+                        {d.label}
+                    </ToggleButton>
+                ))}
+            </ToggleButtonGroup>
+            {sectionsLoadError && (
+                <Alert severity="warning" sx={{ mb: 1.5 }}>{sectionsLoadError}</Alert>
+            )}
+            {!canEdit && (
+                <Alert severity="info" sx={{ mb: 1.5 }}>
+                    This section is read-only for your account. Only staff assigned to teach{' '}
+                    {descriptor.label} in this class can tick and save its criteria.
+                </Alert>
+            )}
+            <Stack
+                direction={{ xs: 'column', sm: 'row' }}
+                alignItems={{ sm: 'center' }}
+                justifyContent="space-between"
+                spacing={1}
+                sx={{ mb: 1.5 }}
+            >
+                <Box>
+                    <Typography variant="h6">{student.name} · {descriptor.label}</Typography>
+                    <Typography variant="body2" color="text.secondary">
+                        Choose one rating for each objective, then add the effort and target.
+                        {descriptor.teacherName ? ` Teacher: ${descriptor.teacherName}` : ''}
                     </Typography>
-                )}
+                </Box>
+                <Chip
+                    label={`${ratedCount} of ${descriptor.entries.length} rated`}
+                    color={complete ? 'success' : 'default'}
+                    variant="outlined"
+                />
             </Stack>
-            <Table size="small" sx={BIS_TABLE_SX}>
-                <TableHead>
-                    <TableRow sx={{ bgcolor: '#e8e8e8' }}>
-                        <TableCell sx={{ fontWeight: 900 }}>
-                            {descriptor.key === 'work_habits' ? 'Work habit' : 'Learning objective'}
-                        </TableCell>
-                        {RATING_COLUMNS.map((code) => (
-                            <TableCell key={code} sx={{ fontWeight: 900 }}>{code}</TableCell>
-                        ))}
-                    </TableRow>
-                </TableHead>
-                <TableBody>
-                    {descriptor.entries.map((entry) => (
-                        <TableRow key={entry.id}>
-                            <TableCell>{entry.text}</TableCell>
+
+            <Box sx={{ overflowX: 'auto' }}>
+                <Table size="small" data-testid="report-card-criteria-table">
+                    <TableHead>
+                        <TableRow>
+                            <TableCell sx={{ fontWeight: 800, minWidth: 300 }}>
+                                {descriptor.key === 'work_habits' ? 'Work habit' : 'Learning objective'}
+                            </TableCell>
                             {RATING_COLUMNS.map((code) => (
-                                <TableCell key={code}>
-                                    <label>
-                                        <input
-                                            type="radio"
-                                            name={`criteria-${studentId}-${descriptor.key}-${entry.id}`}
-                                            aria-label={`${code} for ${entry.text}`}
-                                            checked={draft.ratings[entry.id] === code}
-                                            disabled={!canEdit || saving}
-                                            onChange={() => onRating(entry.id, code)}
-                                        />{' '}
-                                        {code}
-                                    </label>
+                                <TableCell key={code} align="center" sx={{ fontWeight: 800, minWidth: 145 }}>
+                                    <Tooltip title={RATING_LABELS[code]}><span>{code}</span></Tooltip>
                                 </TableCell>
                             ))}
                         </TableRow>
-                    ))}
-                </TableBody>
-            </Table>
-            <Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap" sx={{ mt: 1 }}>
-                <Typography sx={{ fontWeight: 800, fontFamily: 'inherit', fontSize: 12 }}>Effort:</Typography>
+                    </TableHead>
+                    <TableBody>
+                        {descriptor.entries.map((entry, index) => (
+                            <TableRow key={entry.id}>
+                                <TableCell>
+                                    <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                                        {index + 1}. {entry.text}
+                                    </Typography>
+                                </TableCell>
+                                {RATING_COLUMNS.map((code) => (
+                                    <TableCell key={code} align="center">
+                                        <Button
+                                            size="small"
+                                            disabled={!canEdit || saving}
+                                            variant={draft.ratings[entry.id] === code ? 'contained' : 'outlined'}
+                                            color={draft.ratings[entry.id] === code ? 'primary' : 'inherit'}
+                                            aria-label={`${RATING_LABELS[code]} for ${entry.text}`}
+                                            aria-pressed={draft.ratings[entry.id] === code}
+                                            data-testid={`report-card-rating-${entry.id}-${code}`}
+                                            onClick={() => onRating(
+                                                entry.id,
+                                                draft.ratings[entry.id] === code ? null : code,
+                                            )}
+                                            sx={{ minWidth: 48, fontWeight: 800 }}
+                                        >
+                                            {draft.ratings[entry.id] === code && <CheckIcon fontSize="small" sx={{ mr: 0.25 }} />}
+                                            {code}
+                                        </Button>
+                                    </TableCell>
+                                ))}
+                            </TableRow>
+                        ))}
+                    </TableBody>
+                </Table>
+            </Box>
+
+            <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" sx={{ mt: 1.5 }}>
+                <Typography sx={{ fontWeight: 800 }}>Effort:</Typography>
                 {EFFORT_VALUES.map((value) => (
-                    <label key={value} style={{ fontSize: 12 }}>
-                        <input
-                            type="radio"
-                            name={`effort-${studentId}-${descriptor.key}`}
-                            aria-label={`Effort ${EFFORT_LABELS[value]}`}
-                            checked={draft.effort === value}
-                            disabled={!canEdit || saving}
-                            onChange={() => onEffort(value)}
-                        />{' '}
+                    <Button
+                        key={value}
+                        size="small"
+                        disabled={!canEdit || saving}
+                        variant={draft.effort === value ? 'contained' : 'outlined'}
+                        color={draft.effort === value ? 'primary' : 'inherit'}
+                        aria-label={`Effort ${EFFORT_LABELS[value]}`}
+                        aria-pressed={draft.effort === value}
+                        data-testid={`report-card-effort-${descriptor.key}-${value}`}
+                        onClick={() => onEffort(draft.effort === value ? '' : value)}
+                        sx={{ fontWeight: 800, textTransform: 'none' }}
+                    >
                         {EFFORT_LABELS[value]}
-                    </label>
+                    </Button>
                 ))}
             </Stack>
             <TextField
@@ -416,44 +483,120 @@ function CriteriaSectionEditor({
                 disabled={!canEdit || saving}
                 onChange={(e) => onTargets(e.target.value)}
                 inputProps={{ maxLength: 500 }}
-                sx={{ mt: 1 }}
+                sx={{ mt: 1.5 }}
             />
-            <Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap" sx={{ mt: 1 }}>
-                <Typography variant="caption">
-                    Saved ratings: {ratedCount} of {descriptor.entries.length}
-                </Typography>
-                {status?.message && (
-                    <Typography variant="caption" color={status.state === 'error' ? 'error' : 'success.main'}>
-                        {status.message}
-                    </Typography>
-                )}
-                <Box sx={{ flexGrow: 1 }} />
+            {status?.state === 'error' && status?.message && (
+                <Alert severity="error" sx={{ mt: 1.5 }}>{status.message}</Alert>
+            )}
+            {status?.state !== 'error' && status?.message && (
+                <Alert severity="success" sx={{ mt: 1.5 }}>{status.message}</Alert>
+            )}
+            <Stack direction="row" spacing={1} justifyContent="flex-end" sx={{ mt: 1.5 }}>
                 <Button
-                    size="small" variant="contained"
+                    startIcon={<RestartAltIcon />}
+                    onClick={onReset}
                     disabled={!canEdit || saving}
+                    data-testid={`reset-criteria-${descriptor.key}`}
+                >
+                    Reset to saved
+                </Button>
+                <Button
+                    variant="contained" startIcon={<SaveIcon />}
                     onClick={onSave}
+                    disabled={!canEdit || saving}
                     data-testid={`save-criteria-${descriptor.key}`}
                 >
                     {saving ? 'Saving…' : `Save ${descriptor.label}`}
                 </Button>
             </Stack>
-            {!canEdit && (
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
-                    Only teaching staff assigned to this subject in this class can tick and save criteria.
-                </Typography>
-            )}
-        </Box>
+        </Card>
     );
 }
 
-function BISPreviewPage({ pageNumber, totalPages, title, children, student, className, termName, yearName }) {
+function CriteriaClassProgress({
+    cards, descriptors, allSections, selectedSubjectKey, canEditAny, onOpenAssessment,
+}) {
+    const countFor = (studentId, descriptor) => {
+        const section = allSections?.get(`${studentId}|${descriptor.key}`);
+        if (!section) return 0;
+        if (section.ratedCount !== undefined && section.ratedCount !== null
+            && Number.isFinite(Number(section.ratedCount))) {
+            return Number(section.ratedCount);
+        }
+        return descriptor.entries.filter((e) => RATING_COLUMNS.includes(section.ratings?.[e.id])).length;
+    };
+    return (
+        <Card sx={{ p: 1.5, overflowX: 'auto' }}>
+            <Typography variant="h6" sx={{ mb: 1 }}>Class progress</Typography>
+            <Table size="small" data-testid="report-card-progress-table">
+                <TableHead>
+                    <TableRow>
+                        <TableCell sx={{ fontWeight: 800 }}>Student</TableCell>
+                        {descriptors.map((descriptor) => (
+                            <TableCell key={descriptor.key} align="center" sx={{ fontWeight: 800, minWidth: 125 }}>
+                                {descriptor.label}
+                            </TableCell>
+                        ))}
+                    </TableRow>
+                </TableHead>
+                <TableBody>
+                    {cards.map((card) => (
+                        <TableRow key={card.student.id} hover>
+                            <TableCell>
+                                <Button
+                                    size="small"
+                                    onClick={() => onOpenAssessment(card.student.id, selectedSubjectKey)}
+                                    sx={{ textTransform: 'none', fontWeight: 700, justifyContent: 'flex-start' }}
+                                >
+                                    {card.student.rollNum ? `${card.student.rollNum}. ` : ''}{card.student.name}
+                                </Button>
+                            </TableCell>
+                            {descriptors.map((descriptor) => {
+                                const editable = canEditAny(descriptor);
+                                const ratedCount = countFor(card.student.id, descriptor);
+                                return (
+                                    <TableCell key={descriptor.key} align="center">
+                                        <Tooltip title={editable
+                                            ? `Open ${descriptor.label} criteria for ${card.student.name}`
+                                            : `${descriptor.label} is read-only for your account`}
+                                        >
+                                            <span>
+                                                <Button
+                                                    size="small"
+                                                    disabled={!editable}
+                                                    color={ratedCount === descriptor.entries.length ? 'success' : 'primary'}
+                                                    variant="outlined"
+                                                    onClick={() => onOpenAssessment(card.student.id, descriptor.key)}
+                                                    data-testid={`report-card-open-${card.student.id}-${descriptor.key}`}
+                                                >
+                                                    {ratedCount}/{descriptor.entries.length}
+                                                </Button>
+                                            </span>
+                                        </Tooltip>
+                                    </TableCell>
+                                );
+                            })}
+                        </TableRow>
+                    ))}
+                </TableBody>
+            </Table>
+        </Card>
+    );
+}
+
+function BISPreviewPage({ pageNumber, totalPages, title, children, student, className, termName, yearName, pdfMode = false }) {
     const font = { fontFamily: '"Times New Roman", Georgia, serif' };
     return (
-        <Box sx={{
-            bgcolor: '#fff', color: '#0f172a', border: '2px solid #1e3a8a',
-            p: { xs: 1, sm: 2 }, mb: 2, maxWidth: '100%',
-            minHeight: { sm: 680 }, pageBreakAfter: 'always', ...font,
-        }}>
+        <Box
+            className="report-card-pdf-page"
+            sx={{
+                bgcolor: '#fff', color: '#0f172a', border: '2px solid #1e3a8a',
+                p: { xs: 1, sm: 2 }, mb: pdfMode ? 0 : 2,
+                width: pdfMode ? '190mm' : '100%', maxWidth: pdfMode ? '190mm' : '100%',
+                minHeight: pdfMode ? '277mm' : { sm: 680 },
+                pageBreakAfter: 'always', ...font,
+            }}
+        >
             <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 0.5 }}>
                 <Box sx={{ width: 40, height: 40, bgcolor: '#1e3a8a', color: '#fff', display: 'grid', placeItems: 'center', fontWeight: 900, fontSize: 18 }}>
                     B
@@ -479,12 +622,34 @@ function BISPreviewPage({ pageNumber, totalPages, title, children, student, clas
     );
 }
 
-function BISReportPreview({
+function reportCardDescriptors(yearLevel, teacherBySubject = {}, homeroomTeacher = '') {
+    const workHabitEntries = reportCardWorkHabitCriteriaFor(yearLevel);
+    return [
+        ...reportCardSubjectsForYear(yearLevel).map((name) => ({
+            key: reportCardSubjectKey(name),
+            label: name,
+            entries: reportCardCriteriaFor(yearLevel, name),
+            teacherName: teacherBySubject[name],
+        })),
+        ...(workHabitEntries.length > 0 ? [{
+            key: 'work_habits',
+            label: 'Work Habits & Social Skills',
+            entries: workHabitEntries,
+            teacherName: homeroomTeacher,
+        }] : []),
+    ];
+}
+
+/*
+ * The printable BIS sheets for one student (summary page + subject pages).
+ * Rendered in three places, like Settling In: the on-screen preview, the
+ * hidden browser-print area, and the hidden PDF export area (pdfMode fixes
+ * each sheet to an A4 portrait page).
+ */
+function BISReportPages({
     card, className, termName, term, yearName, homeroomTeacher,
     yearLevel, teacherBySubject = {}, taughtSubjects = [],
-    sectionsByKey = new Map(), canEditCriteria = false,
-    getSectionDraft = null, onSectionDraft = null, onSaveSection = null,
-    saveStatus = {}, sectionsLoadError = '',
+    sectionsByKey = new Map(), pdfMode = false,
 }) {
     const rowBySubject = Object.fromEntries(
         card.rows.map((row) => [canonicalReportCardSubject(row.subject.name), row]),
@@ -509,40 +674,8 @@ function BISReportPreview({
     const workHabitEntries = reportCardWorkHabitCriteriaFor(yearLevel);
     const totalPages = pageGroups.length + 1;
 
-    // Tickable sections for the editor, in document order. Work Habits is
-    // saved as its own section (work_habits) under English on page 1.
-    const editorSections = [
-        ...criteriaSubjects.map((name) => ({
-            key: reportCardSubjectKey(name),
-            label: name,
-            entries: reportCardCriteriaFor(yearLevel, name),
-            teacherName: teacherBySubject[name],
-        })),
-        ...(workHabitEntries.length > 0 ? [{
-            key: 'work_habits',
-            label: 'Work Habits & Social Skills',
-            entries: workHabitEntries,
-            teacherName: homeroomTeacher,
-        }] : []),
-    ];
-    const totalCriteria = editorSections.reduce((sum, s) => sum + s.entries.length, 0);
-    const tickedCriteria = editorSections.reduce((sum, s) => {
-        if (!getSectionDraft) return sum;
-        const draft = getSectionDraft(card.student.id, s);
-        return sum + s.entries.filter((e) => draft.ratings[e.id]).length;
-    }, 0);
-    const statusFor = (key) => saveStatus[`${card.student.id}|${key}`];
-
     return (
-        <Box data-testid="bis-report-preview">
-            <Alert severity="info" sx={{ mb: 2, maxWidth: 900, mx: 'auto' }}>
-                {canEditCriteria
-                    ? 'Tick each learning objective below (WT / WW / WA), add the effort and target, then save per subject — saved ticks print as ✓ on the pages.'
-                    : 'This is a read-only preview. Saved criteria ticks print as ✓ on the pages.'}
-                {criteriaSubjects.length > 0
-                    ? ` Learning objectives are the Year ${yearLevel} report-card criteria; subjects without criteria yet show placeholders.`
-                    : ' Report-card criteria for this year level have not been added yet, so objectives show placeholders.'}
-            </Alert>
+        <>
             <BISSummaryPage
                 student={card.student}
                 className={className}
@@ -550,11 +683,13 @@ function BISReportPreview({
                 term={term}
                 yearName={yearName}
                 homeroomTeacher={homeroomTeacher}
+                pdfMode={pdfMode}
             />
             {pageGroups.length === 0 ? (
                 <BISPreviewPage
                     pageNumber={2} totalPages={2} title="Subjects"
                     student={card.student} className={className} termName={termName} yearName={yearName}
+                    pdfMode={pdfMode}
                 >
                     <Typography sx={{ color: '#64748b', fontFamily: 'inherit' }}>
                         Subject sections will appear here when subjects or criteria are configured for this class.
@@ -565,6 +700,7 @@ function BISReportPreview({
                     key={page.subjects.join('-')}
                     pageNumber={index + 2} totalPages={totalPages} title={page.subjects.join(' and ')}
                     student={card.student} className={className} termName={termName} yearName={yearName}
+                    pdfMode={pdfMode}
                 >
                     {page.subjects.map((name) => (
                         <PreviewSubject
@@ -585,30 +721,46 @@ function BISReportPreview({
                     )}
                 </BISPreviewPage>
             ))}
-            {editorSections.length > 0 && getSectionDraft && (
-                <Box
-                    data-testid="criteria-tick-panel"
-                    sx={{ maxWidth: 900, mx: 'auto', mt: 2, '@media print': { display: 'none' } }}
-                >
-                    <Typography variant="h6" sx={{ fontWeight: 800 }}>
-                        Tick criteria — {card.student.name}
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
-                        WT = Working Towards · WW = Working Within · WA = Working Above.
-                        Criteria ticked: {tickedCriteria} of {totalCriteria}.
-                    </Typography>
-                    {sectionsLoadError && (
-                        <Alert severity="warning" sx={{ mb: 1.5 }}>{sectionsLoadError}</Alert>
-                    )}
-                    {editorSections.map((descriptor) => (
-                        <CriteriaSectionEditor
-                            key={descriptor.key}
-                            studentId={card.student.id}
+        </>
+    );
+}
+
+function BISReportPreview({
+    card, cards = [], className, termName, term, yearName, homeroomTeacher,
+    yearLevel, teacherBySubject = {}, taughtSubjects = [],
+    sectionsByKey = new Map(), allSections = new Map(),
+    mode = 'preview', assessSubjectKey = 'english', onAssessSubjectChange = null,
+    canEditCriteria = false, canEditSubject = null,
+    getSectionDraft = null, onSectionDraft = null, onSaveSection = null, onResetSection = null,
+    onOpenAssessment = null,
+    saveStatus = {}, sectionsLoadError = '',
+}) {
+    const criteriaSubjects = reportCardSubjectsForYear(yearLevel);
+    const descriptors = reportCardDescriptors(yearLevel, teacherBySubject, homeroomTeacher);
+    const canEditAny = (descriptor) => (canEditSubject ? canEditSubject(descriptor) : canEditCriteria);
+
+    if (mode === 'assess') {
+        const selectedDescriptor = descriptors.find((d) => d.key === assessSubjectKey) || descriptors[0];
+        const editableDescriptors = descriptors.filter(canEditAny);
+        const descriptor = selectedDescriptor && (canEditAny(selectedDescriptor) || !canEditCriteria)
+            ? selectedDescriptor
+            : (editableDescriptors[0] || selectedDescriptor);
+        const status = descriptor ? saveStatus[`${card.student.id}|${descriptor.key}`] : null;
+        return (
+            <Box data-testid="bis-report-preview">
+                <Stack spacing={2} data-testid="bis-report-assess">
+                    {descriptor && getSectionDraft ? (
+                        <CriteriaAssessSection
+                            student={card.student}
+                            descriptors={descriptors}
                             descriptor={descriptor}
                             draft={getSectionDraft(card.student.id, descriptor)}
-                            canEdit={canEditCriteria}
-                            saving={statusFor(descriptor.key)?.state === 'saving'}
-                            status={statusFor(descriptor.key) || null}
+                            canEdit={canEditAny(descriptor)}
+                            canEditAny={canEditAny}
+                            saving={status?.state === 'saving'}
+                            status={status || null}
+                            sectionsLoadError={sectionsLoadError}
+                            onSelectSubject={(key) => onAssessSubjectChange?.(key)}
                             onRating={(criterionId, code) => onSectionDraft?.(
                                 card.student.id, descriptor,
                                 (cur) => ({ ...cur, ratings: { ...cur.ratings, [criterionId]: code } }),
@@ -622,10 +774,50 @@ function BISReportPreview({
                                 (cur) => ({ ...cur, targets: value }),
                             )}
                             onSave={() => onSaveSection?.(card.student, descriptor)}
+                            onReset={() => onResetSection?.(card.student, descriptor)}
                         />
-                    ))}
-                </Box>
-            )}
+                    ) : (
+                        <Alert severity="info">
+                            Report-card criteria for this year level have not been added yet, so there is nothing to assess here.
+                        </Alert>
+                    )}
+                    {cards.length > 0 && descriptors.length > 0 && onOpenAssessment && (
+                        <CriteriaClassProgress
+                            cards={cards}
+                            descriptors={descriptors}
+                            allSections={allSections}
+                            selectedSubjectKey={descriptor?.key || 'english'}
+                            canEditAny={canEditAny}
+                            onOpenAssessment={onOpenAssessment}
+                        />
+                    )}
+                </Stack>
+            </Box>
+        );
+    }
+
+    return (
+        <Box data-testid="bis-report-preview">
+            <Alert severity="info" sx={{ mb: 2, maxWidth: 900, mx: 'auto' }}>
+                {canEditCriteria
+                    ? 'Saved criteria ticks print as ✓ on these pages. Use Assess above to tick each learning objective (WT / WW / WA), add the effort and target, then save per subject.'
+                    : 'This is a read-only preview. Saved criteria ticks print as ✓ on these pages.'}
+                {criteriaSubjects.length > 0
+                    ? ` Learning objectives are the Year ${yearLevel} report-card criteria; subjects without criteria yet show placeholders.`
+                    : ' Report-card criteria for this year level have not been added yet, so objectives show placeholders.'}
+            </Alert>
+            <BISReportPages
+                card={card}
+                className={className}
+                termName={termName}
+                term={term}
+                yearName={yearName}
+                homeroomTeacher={homeroomTeacher}
+                yearLevel={yearLevel}
+                teacherBySubject={teacherBySubject}
+                taughtSubjects={taughtSubjects}
+                sectionsByKey={sectionsByKey}
+            />
         </Box>
     );
 }
@@ -650,6 +842,14 @@ function TermReportCards({ initialClass = null } = {}) {
     const [savedSections, setSavedSections] = useState(() => new Map());
     const [drafts, setDrafts] = useState({});
     const [saveStatus, setSaveStatus] = useState({});
+    // BIS preview follows the Settling In split: an Assess workspace for
+    // ticking, and a Preview / print mode with print + PDF export.
+    const [bisMode, setBisMode] = useState('preview');
+    const [assessSubjectKey, setAssessSubjectKey] = useState('english');
+    const [bisPrintRequest, setBisPrintRequest] = useState(null);
+    const [pdfProgress, setPdfProgress] = useState(null);
+    const [pdfError, setPdfError] = useState('');
+    const isAdmin = user?.role === 'admin';
 
     const classes = useApi(
         () => (isTeacherRole ? classApi.list({ mine: 'true' }) : classApi.list()),
@@ -735,8 +935,8 @@ function TermReportCards({ initialClass = null } = {}) {
     };
 
     const updateSectionDraft = (studentId, descriptor, updater) => {
+        const key = `${studentId}|${descriptor.key}`;
         setDrafts((prev) => {
-            const key = `${studentId}|${descriptor.key}`;
             const saved = savedSections.get(key);
             const draft = prev[key];
             const ratings = {};
@@ -749,6 +949,14 @@ function TermReportCards({ initialClass = null } = {}) {
                 targets: draft?.targets ?? saved?.targets ?? '',
             };
             return { ...prev, [key]: updater(current) };
+        });
+        // Like Settling In: editing a tick/effort/target clears the old
+        // save outcome for this section.
+        setSaveStatus((prev) => {
+            if (!(key in prev)) return prev;
+            const next = { ...prev };
+            delete next[key];
+            return next;
         });
     };
 
@@ -777,7 +985,10 @@ function TermReportCards({ initialClass = null } = {}) {
                 delete next[key];
                 return next;
             });
-            setSaveStatus((prev) => ({ ...prev, [key]: { state: 'saved', message: 'Saved' } }));
+            setSaveStatus((prev) => ({
+                ...prev,
+                [key]: { state: 'saved', message: `${descriptor.label} saved for ${student.name}.` },
+            }));
         } catch (error) {
             setSaveStatus((prev) => ({
                 ...prev,
@@ -787,6 +998,19 @@ function TermReportCards({ initialClass = null } = {}) {
                 },
             }));
         }
+    };
+
+    const resetCriteriaSection = (student, descriptor) => {
+        const key = `${student.id}|${descriptor.key}`;
+        setDrafts((prev) => {
+            const next = { ...prev };
+            delete next[key];
+            return next;
+        });
+        setSaveStatus((prev) => ({
+            ...prev,
+            [key]: { state: 'saved', message: 'Draft reset to the last saved ratings.' },
+        }));
     };
 
     const classRecord = classOptions.find((c) => String(c.id) === String(classId));
@@ -807,6 +1031,26 @@ function TermReportCards({ initialClass = null } = {}) {
             .map((a) => canonicalReportCardSubject(a.subject?.name))
             .filter(Boolean),
     )], [assignments.data]);
+    // Which subjects the signed-in user may actually tick in this class,
+    // mirroring the backend save rule: admins everything; other teaching
+    // staff only subjects assigned to them (Work Habits also for the
+    // homeroom main teacher or the assigned English teacher).
+    const assignedSubjectKeys = useMemo(() => new Set(
+        (assignments.data || [])
+            .filter((a) => user?.id && String(a.teacher?.id || '') === String(user.id) && a.subject?.name)
+            .map((a) => reportCardSubjectKey(a.subject.name)),
+    ), [assignments.data, user?.id]);
+    const isHomeroomTeacher = Boolean(
+        user?.id && classRecord?.mainTeacher?.id && String(classRecord.mainTeacher.id) === String(user.id),
+    );
+    const editableSubjectKeys = useMemo(() => {
+        if (isAdmin) return null;
+        const keys = new Set(assignedSubjectKeys);
+        if (isHomeroomTeacher || keys.has('english')) keys.add('work_habits');
+        return keys;
+    }, [isAdmin, assignedSubjectKeys, isHomeroomTeacher]);
+    const canEditSubject = (descriptor) => canEditCriteria
+        && (editableSubjectKeys === null || editableSubjectKeys.has(descriptor.key));
 
     const cards = useMemo(
         () => buildReportCards(students.data || [], subjects.data || [], marksheets.data || []),
@@ -835,23 +1079,113 @@ function TermReportCards({ initialClass = null } = {}) {
         return map;
     }, [savedSections, previewCard]);
 
+    const sectionsByKeyForStudent = (studentId) => {
+        const map = new Map();
+        savedSections.forEach((section, key) => {
+            const separator = key.indexOf('|');
+            if (key.slice(0, separator) === String(studentId)) {
+                map.set(key.slice(separator + 1), section);
+            }
+        });
+        return map;
+    };
+
+    const bisPrintStudents = bisPrintRequest?.studentId
+        ? cards.filter((card) => String(card.student.id) === String(bisPrintRequest.studentId))
+        : cards;
+
+    useEffect(() => {
+        if (!bisPrintRequest) return undefined;
+        const handleAfterPrint = () => setBisPrintRequest(null);
+        window.addEventListener('afterprint', handleAfterPrint, { once: true });
+        window.print();
+        return () => window.removeEventListener('afterprint', handleAfterPrint);
+    }, [bisPrintRequest]);
+
+    const pdfBusy = Boolean(pdfProgress);
+    const pdfReportDetails = {
+        className,
+        termName,
+        yearName,
+    };
+
+    const downloadSelectedBisPdf = async () => {
+        if (!previewCard || pdfBusy) return;
+        setPdfError('');
+        setPdfProgress({ kind: 'student', studentName: previewCard.student.name });
+        try {
+            const element = document.getElementById(`report-card-pdf-student-${previewCard.student.id}`);
+            if (!element) throw new Error('The selected student report card is not ready to export.');
+            const {
+                createReportCardPdf,
+                downloadBlob,
+                reportCardStudentPdfFilename,
+            } = await import('../utils/reportCardPdf');
+            const pdf = await createReportCardPdf(element);
+            downloadBlob(pdf, reportCardStudentPdfFilename(previewCard.student, pdfReportDetails));
+        } catch (error) {
+            setPdfError(error?.message || 'Could not create the selected student PDF.');
+        } finally {
+            setPdfProgress(null);
+        }
+    };
+
+    const downloadBisPdfZip = async () => {
+        if (!cards.length || pdfBusy) return;
+        setPdfError('');
+        setPdfProgress({ kind: 'zip', stage: 'pdfs', completed: 0, total: cards.length });
+        try {
+            const {
+                createReportCardPdfZip,
+                downloadBlob,
+                reportCardClassZipFilename,
+                reportCardStudentPdfFilename,
+            } = await import('../utils/reportCardPdf');
+            const entries = cards.map((card) => ({
+                element: document.getElementById(`report-card-pdf-student-${card.student.id}`),
+                filename: reportCardStudentPdfFilename(card.student, pdfReportDetails),
+            }));
+            if (entries.some((entry) => !entry.element)) {
+                throw new Error('One or more student report cards are not ready to export. Please try again.');
+            }
+            const zip = await createReportCardPdfZip(entries, (completed, total, stage, percent) => {
+                setPdfProgress({ kind: 'zip', stage, completed, total, percent });
+            });
+            downloadBlob(zip, reportCardClassZipFilename(pdfReportDetails));
+        } catch (error) {
+            setPdfError(error?.message || 'Could not create the class PDF ZIP.');
+        } finally {
+            setPdfProgress(null);
+        }
+    };
+
+    const openAssessment = (studentId, subjectKey) => {
+        setPreviewStudentId(studentId);
+        if (subjectKey) setAssessSubjectKey(subjectKey);
+        setBisMode('assess');
+    };
+
     return (
         <>
             {/* Print rules: show only the card stack, one sheet per page. */}
             <style>{`
                 @page { size: A4 portrait; margin: 8mm; }
+                #bis-report-print-area { display: none; }
                 @media print {
                     body * { visibility: hidden; }
-                    #report-print-area, #report-print-area * { visibility: visible; }
-                    #report-print-area { position: absolute; left: 0; top: 0; width: 100%; }
+                    #report-print-area, #report-print-area *,
+                    #bis-report-print-area, #bis-report-print-area * { visibility: visible; }
+                    #report-print-area, #bis-report-print-area { position: absolute; left: 0; top: 0; width: 100%; }
+                    #bis-report-print-area { display: block !important; }
                     .report-sheet { margin: 0 auto !important; max-width: 100% !important; border-radius: 0 !important; }
+                    #bis-report-print-area .report-card-pdf-page { margin: 0 auto !important; max-width: 100% !important; border-radius: 0 !important; }
                 }
             `}</style>
 
             <PageHeader
                 title="Report cards"
                 subtitle="Term report sheets built from the saved marks — one page per student, ready to print."
-                action={view === 'print' && cards.length > 0 && (
+                action={view === 'print' && cards.length > 0 ? (
                     <Button
                         variant="contained" startIcon={<PrintIcon />}
                         onClick={() => window.print()}
@@ -859,14 +1193,84 @@ function TermReportCards({ initialClass = null } = {}) {
                     >
                         Print {cards.length} card{cards.length === 1 ? '' : 's'}
                     </Button>
-                )}
+                ) : view === 'bis-preview' && bisMode === 'preview' && cards.length > 0 ? (
+                    <Stack
+                        direction={{ xs: 'column', sm: 'row' }}
+                        spacing={0.75}
+                        useFlexGap
+                        sx={{ flexWrap: { sm: 'wrap' }, justifyContent: { sm: 'flex-end' } }}
+                    >
+                        <Button
+                            size="small"
+                            variant="outlined"
+                            startIcon={<DownloadIcon sx={{ fontSize: 17 }} />}
+                            sx={{ borderRadius: 1 }}
+                            disabled={!previewCard || pdfBusy}
+                            onClick={downloadSelectedBisPdf}
+                            data-testid="report-card-download-student-pdf-button"
+                        >
+                            {pdfProgress?.kind === 'student' ? 'Preparing PDF…' : 'Download selected PDF'}
+                        </Button>
+                        <Button
+                            size="small"
+                            variant="outlined"
+                            startIcon={<DownloadIcon sx={{ fontSize: 17 }} />}
+                            sx={{ borderRadius: 1 }}
+                            title="A ZIP containing one separate BIS report-card PDF for each student."
+                            aria-label={`Download a separate report-card PDF for each of ${cards.length} students as a ZIP`}
+                            disabled={!cards.length || pdfBusy}
+                            onClick={downloadBisPdfZip}
+                            data-testid="report-card-download-class-zip-button"
+                        >
+                            {pdfProgress?.kind === 'zip' ? 'Preparing ZIP…' : `Download ${cards.length} PDFs (.zip)`}
+                        </Button>
+                        <Button
+                            size="small"
+                            variant="contained"
+                            disableElevation
+                            startIcon={<PrintIcon sx={{ fontSize: 17 }} />}
+                            sx={{ borderRadius: 1 }}
+                            onClick={() => setBisPrintRequest({ studentId: null })}
+                            data-testid="bis-print-class-button"
+                        >
+                            Print class reports
+                        </Button>
+                        <Button
+                            size="small"
+                            variant="outlined"
+                            startIcon={<PrintIcon sx={{ fontSize: 17 }} />}
+                            sx={{ borderRadius: 1 }}
+                            disabled={!previewCard}
+                            onClick={() => setBisPrintRequest({ studentId: previewCard?.student.id ?? null })}
+                            data-testid="bis-print-student-button"
+                        >
+                            Print selected student
+                        </Button>
+                    </Stack>
+                ) : undefined}
             />
+
+            {pdfError && (
+                <Alert severity="error" onClose={() => setPdfError('')} sx={{ mb: 2 }}>
+                    {pdfError}
+                </Alert>
+            )}
+            {pdfProgress && (
+                <Alert severity="info" role="status" sx={{ mb: 2 }}>
+                    {pdfProgress.kind === 'student'
+                        ? `Preparing ${pdfProgress.studentName}'s report-card PDF…`
+                        : pdfProgress.stage === 'archive'
+                            ? `Building the ZIP archive… ${Math.round(pdfProgress.percent || 0)}%`
+                            : `Creating student PDFs ${pdfProgress.completed}/${pdfProgress.total}…`}
+                </Alert>
+            )}
 
             <Card sx={{ p: 2, mb: 2.5 }}>
                 <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} alignItems={{ md: 'center' }}>
                     <TextField
                         select label="Class" size="small" sx={{ minWidth: 220 }}
                         value={classId} onChange={(e) => setClassId(e.target.value)}
+                        disabled={pdfBusy}
                         data-testid="report-class-select"
                     >
                         <MenuItem value=""><em>Choose a class…</em></MenuItem>
@@ -877,6 +1281,7 @@ function TermReportCards({ initialClass = null } = {}) {
                     <TextField
                         select label="Term" size="small" sx={{ minWidth: 160 }}
                         value={resolvedTermId} onChange={(e) => setTermId(e.target.value)}
+                        disabled={pdfBusy}
                         data-testid="report-term-select"
                     >
                         {(terms.data || []).map((t) => (
@@ -884,7 +1289,7 @@ function TermReportCards({ initialClass = null } = {}) {
                         ))}
                     </TextField>
                     <ToggleButtonGroup
-                        exclusive size="small" value={view}
+                        exclusive size="small" value={view} disabled={pdfBusy}
                         onChange={(_, v) => v && setView(v)}
                         data-testid="report-view-toggle"
                     >
@@ -900,14 +1305,28 @@ function TermReportCards({ initialClass = null } = {}) {
                     </ToggleButtonGroup>
                     {view === 'bis-preview' && cards.length > 0 && (
                         <TextField
-                            select label="Preview student" size="small" sx={{ minWidth: 220 }}
+                            select
+                            label={bisMode === 'assess' ? 'Student' : 'Preview student'}
+                            size="small" sx={{ minWidth: 220 }}
                             value={previewStudentId || cards[0].student.id}
+                            disabled={pdfBusy}
                             onChange={(e) => setPreviewStudentId(e.target.value)}
+                            data-testid={bisMode === 'assess' ? 'report-card-student-select' : 'report-card-preview-student-select'}
                         >
                             {cards.map((card) => (
                                 <MenuItem key={card.student.id} value={card.student.id}>{card.student.name}</MenuItem>
                             ))}
                         </TextField>
+                    )}
+                    {view === 'bis-preview' && (
+                        <ToggleButtonGroup
+                            exclusive size="small" value={bisMode} disabled={pdfBusy}
+                            onChange={(_, v) => v && setBisMode(v)}
+                            data-testid="bis-mode-toggle"
+                        >
+                            <ToggleButton value="assess" sx={{ textTransform: 'none', fontWeight: 700 }}>Assess</ToggleButton>
+                            <ToggleButton value="preview" sx={{ textTransform: 'none', fontWeight: 700 }}>Preview / print</ToggleButton>
+                        </ToggleButtonGroup>
                     )}
                 </Stack>
             </Card>
@@ -984,6 +1403,7 @@ function TermReportCards({ initialClass = null } = {}) {
                     ) : previewCard ? (
                         <BISReportPreview
                             card={previewCard}
+                            cards={cards}
                             className={className}
                             termName={termName}
                             term={termRecord}
@@ -993,10 +1413,17 @@ function TermReportCards({ initialClass = null } = {}) {
                             teacherBySubject={teacherBySubject}
                             taughtSubjects={taughtSubjects}
                             sectionsByKey={previewSectionsByKey}
+                            allSections={savedSections}
+                            mode={bisMode}
+                            assessSubjectKey={assessSubjectKey}
+                            onAssessSubjectChange={setAssessSubjectKey}
                             canEditCriteria={canEditCriteria}
+                            canEditSubject={canEditSubject}
                             getSectionDraft={getSectionDraft}
                             onSectionDraft={updateSectionDraft}
                             onSaveSection={saveCriteriaSection}
+                            onResetSection={resetCriteriaSection}
+                            onOpenAssessment={openAssessment}
                             saveStatus={saveStatus}
                             sectionsLoadError={sectionsState.data?.loadError || ''}
                         />
@@ -1004,6 +1431,69 @@ function TermReportCards({ initialClass = null } = {}) {
                         <Alert severity="info">Choose a student for the detailed preview.</Alert>
                     )}
                 </DataState>
+            )}
+
+            {view === 'bis-preview' && bisMode === 'preview' && cards.length > 0 && (
+                <>
+                    <Box
+                        id="bis-report-print-area"
+                        data-testid="bis-report-print-area"
+                        aria-hidden="true"
+                    >
+                        {bisPrintStudents.map((card) => (
+                            <BISReportPages
+                                key={`print-${card.student.id}`}
+                                card={card}
+                                className={className}
+                                termName={termName}
+                                term={termRecord}
+                                yearName={yearName}
+                                homeroomTeacher={homeroomTeacher}
+                                yearLevel={yearLevel}
+                                teacherBySubject={teacherBySubject}
+                                taughtSubjects={taughtSubjects}
+                                sectionsByKey={sectionsByKeyForStudent(card.student.id)}
+                            />
+                        ))}
+                    </Box>
+                    <Box
+                        id="report-card-pdf-area"
+                        data-testid="report-card-pdf-area"
+                        aria-hidden="true"
+                        sx={{
+                            position: 'fixed',
+                            top: 0,
+                            left: '-10000px',
+                            width: '190mm',
+                            bgcolor: '#fff',
+                            pointerEvents: 'none',
+                            zIndex: -1,
+                        }}
+                    >
+                        {cards.map((card) => (
+                            <Box
+                                key={`pdf-${card.student.id}`}
+                                id={`report-card-pdf-student-${card.student.id}`}
+                                data-testid={`report-card-pdf-student-${card.student.id}`}
+                                sx={{ width: '190mm', bgcolor: '#fff' }}
+                            >
+                                <BISReportPages
+                                    card={card}
+                                    className={className}
+                                    termName={termName}
+                                    term={termRecord}
+                                    yearName={yearName}
+                                    homeroomTeacher={homeroomTeacher}
+                                    yearLevel={yearLevel}
+                                    teacherBySubject={teacherBySubject}
+                                    taughtSubjects={taughtSubjects}
+                                    sectionsByKey={sectionsByKeyForStudent(card.student.id)}
+                                    pdfMode
+                                />
+                            </Box>
+                        ))}
+                    </Box>
+                </>
             )}
         </>
     );
