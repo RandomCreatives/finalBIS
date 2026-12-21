@@ -65,7 +65,6 @@ const NAV_GROUPS = [
             },
             {
                 label: 'Report Cards', to: '/app/report-cards', icon: <SummarizeOutlinedIcon fontSize="small" />,
-                roles: ['admin', 'main_teacher', 'assistant_teacher', 'subject_teacher'],
             },
         ],
     },
@@ -180,13 +179,15 @@ export default function AppLayout() {
             label: 'Library',
             items: [{ label: 'Library', hint: 'Search students and manage book loans.', to: '/app/library', icon: <MenuBookIcon fontSize="small" /> },
                 { label: 'Borrowed', to: '/app/library?view=borrowed', icon: <MenuBookIcon fontSize="small" /> },
-                { label: 'Returned', to: '/app/library?view=returned', icon: <MenuBookIcon fontSize="small" /> }],
+                { label: 'Returned', to: '/app/library?view=returned', icon: <MenuBookIcon fontSize="small" /> },
+                { label: 'Report Cards', to: '/app/report-cards', icon: <SummarizeOutlinedIcon fontSize="small" /> }],
         }]
         : isNurse
             ? [{
                 label: 'Nurse',
                 items: [{ label: 'Nurse', hint: 'Admit students and record care.', to: '/app/clinic', icon: <MenuBookIcon fontSize="small" /> },
-                    { label: 'Admitted', to: '/app/clinic?view=admitted', icon: <MenuBookIcon fontSize="small" /> }],
+                    { label: 'Admitted', to: '/app/clinic?view=admitted', icon: <MenuBookIcon fontSize="small" /> },
+                    { label: 'Report Cards', to: '/app/report-cards', icon: <SummarizeOutlinedIcon fontSize="small" /> }],
             }]
             : NAV_GROUPS
             .map((g) => ({

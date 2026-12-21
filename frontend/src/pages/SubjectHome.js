@@ -12,6 +12,7 @@ import DashboardIcon from '@mui/icons-material/Dashboard';
 import EventIcon from '@mui/icons-material/Event';
 import GroupsIcon from '@mui/icons-material/Groups';
 import GradeIcon from '@mui/icons-material/Grade';
+import SummarizeOutlinedIcon from '@mui/icons-material/SummarizeOutlined';
 import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined';
 import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
 import MenuBookOutlinedIcon from '@mui/icons-material/MenuBookOutlined';
@@ -40,6 +41,7 @@ import LightModeIcon from '@mui/icons-material/LightMode';
 import DarkModeIcon from '@mui/icons-material/DarkMode';
 import { schoolHour, schoolWeekday } from '../utils/schoolTime';
 import SettlingInReports from './SettlingInReports';
+import ReportCards from './ReportCards';
 
 const DAYS = [
     { value: 1, label: 'Monday' },
@@ -72,6 +74,7 @@ const SECTIONS = [
     { id: 'calendar', label: 'Calendar', icon: CalendarMonthIcon },
     { id: 'classes', label: 'My classes', icon: GroupsIcon },
     { id: 'marks', label: 'Marks', icon: GradeIcon },
+    { id: 'report-cards', label: 'Report Cards', icon: SummarizeOutlinedIcon },
     { id: 'settling-in', label: 'Settling In', icon: FactCheckOutlinedIcon },
     { id: 'profile', label: 'Profile', icon: PersonIcon },
 ];
@@ -789,6 +792,7 @@ export default function SubjectHome() {
                         )}
 
                         {section === 'marks' && <MarksSection pairs={markedPairs} />}
+                        {section === 'report-cards' && <ReportCards />}
                         {section === 'settling-in' && <SettlingInReports />}
                         {section === 'profile' && (
                             <Grid container spacing={2.5}>
